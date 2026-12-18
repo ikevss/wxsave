@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>wechat-reader — 你的微信数据，摊开在桌上</title>
+<title>wxsave — 你的微信数据，摊开在桌上</title>
 <meta name="description" content="一条命令只读读取本机微信数据：CSV、按会话归档、看板、隐私报告、解出的图片。不重启微信、不联网、不写入。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -128,11 +128,11 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
 <body>
 
 <nav>
-  <span class="mark"><span class="ico">W</span> wechat-reader</span>
+  <span class="mark"><span class="ico">W</span> wxsave</span>
   <a href="#features">特性</a>
   <a href="#how">怎么用</a>
   <a href="#edge">边界</a>
-  <a class="cta-sm" href="https://github.com/ikevss/wechat-reader">GitHub ↗</a>
+  <a class="cta-sm" href="https://github.com/ikevss/wxsave">GitHub ↗</a>
 </nav>
 
 <header class="hero-bg">
@@ -140,7 +140,7 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
     <h1>把微信数据，摊开在桌上</h1>
     <p class="lead">一条命令只读读取本机微信：CSV、按会话归档、看板、隐私报告和解出的图片。不重启微信，不联网，不写入。</p>
     <div class="btns">
-      <a class="btn" href="https://github.com/ikevss/wechat-reader">开始使用 →</a>
+      <a class="btn" href="https://github.com/ikevss/wxsave">开始使用 →</a>
       <a class="btn sec" href="#how">看它怎么工作</a>
     </div>
 
@@ -275,7 +275,7 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
     <details><summary>图片原图拿得到吗</summary><p>V2 与 V0 的 .dat 可解成 jpg / png，密钥从 MMKV 派生。wxgf 只落原样，视频原文件未做。</p></details>
     <details><summary>为什么好友是 486 不是 2 万</summary><p>全库含约 19,919 名群成员、969 个公众号、企微与系统号。真实好友按「个人号且有私聊或有备注」计算。</p></details>
     <details><summary>macOS 能用吗</summary><p>路径探测、解密、导出、归档、看板代码兼容；自动扫密钥未实测。可用 --keys-file 或 import-archive。</p></details>
-    <details><summary>会改微信数据吗</summary><p>不会。全程只读源库，密钥只落本机 ~/.wechat-reader。不发消息、不加好友、不登录微信。</p></details>
+    <details><summary>会改微信数据吗</summary><p>不会。全程只读源库，密钥只落本机 ~/.wxsave。不发消息、不加好友、不登录微信。</p></details>
     <details><summary>数据会上传吗</summary><p>不会。项目对你的数据零网络请求。但产物含真实聊天原文，请只留本机，不要外发或提交 git。</p></details>
     <details><summary>能拿账单或已删消息吗</summary><p>不能。账单、零钱、银行卡不在本地库；已彻底删除且无缓存的消息也拿不到。</p></details>
   </div>
@@ -285,13 +285,13 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
   <div class="cta">
     <h2>拿走它，但记住两条规矩</h2>
     <p>署名，别商用。这是 CC BY-NC-SA 4.0 的全部要求。取走之前先看 LICENSE。</p>
-    <a class="btn" href="https://github.com/ikevss/wechat-reader">去 GitHub 看源码 ↗</a>
+    <a class="btn" href="https://github.com/ikevss/wxsave">去 GitHub 看源码 ↗</a>
   </div>
 </section>
 
 <footer>
   <div class="wrap in">
-    <span class="mark">wechat-reader</span>
+    <span class="mark">wxsave</span>
     <span>CC BY-NC-SA 4.0 · 转载请署名，禁止商用</span>
     <span>截图为脱敏示例；标注 AI 生成的为示意图</span>
     <span>GitHub 地址见导航</span>

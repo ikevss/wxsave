@@ -1,4 +1,4 @@
-# wechat-reader
+# wxsave
 
 一条命令，把当前登录微信的本地数据摊成你自己的文件：CSV、按会话归档、看板、隐私报告、解出的图片。**只读、只在本机、不重启微信、不联网、不写入微信。**
 
@@ -9,7 +9,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.1.0** · 许可 **CC BY-NC-SA 4.0** · 仓库 `https://github.com/ikevss/wechat-reader`
+- 当前版本 **v2.1.0** · 许可 **CC BY-NC-SA 4.0** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的 HTML（report / dashboard / privacy）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WECHAT_READER_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -75,7 +75,7 @@ python scripts/wx_reader.py media-decrypt --limit 30
 python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Windows 归档
 ```
 
-通用参数：`--workdir`（默认 `~/.wechat-reader`）、`--account`、`--db-storage`、`--out`、`--keys-file`。
+通用参数：`--workdir`（默认 `~/.wxsave`）、`--account`、`--db-storage`、`--out`、`--keys-file`。
 
 ## 哪些 Agent 能调用
 

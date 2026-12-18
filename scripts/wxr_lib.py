@@ -62,7 +62,7 @@ def ensure_dir(p: str) -> str:
 
 
 def default_workdir() -> str:
-    return os.path.join(os.path.expanduser("~"), ".wechat-reader")
+    return os.path.join(os.path.expanduser("~"), ".wxsave")
 
 
 def vendor_dir() -> str:

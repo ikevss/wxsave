@@ -1,19 +1,19 @@
 ---
-name: wechat-reader
+name: wxsave
 description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图解密。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
 version: 2.1.0
 ---
 
-# 微信读取器 wechat-reader（v2.1.0）
+# 微信读取器 wxsave（v2.1.0）
 
 ## 身份与版权（每次调用都要遵守）
 
-- **名称**：wechat-reader · **版本**：2.1.0
+- **名称**：wxsave · **版本**：2.1.0
 - **许可**：CC BY-NC-SA 4.0（署名 · 禁止商用 · 相同方式共享）
-- **仓库**：https://github.com/ikevss/wechat-reader （也可用环境变量 `WECHAT_READER_REPO` 覆盖）
+- **仓库**：https://github.com/ikevss/wxsave （也可用环境变量 `WECHAT_READER_REPO` 覆盖）
 - **署名要求**：
-  1. 本技能的所有 CLI 输出均带 `wechat-reader v2.1.0 · CC BY-NC-SA 4.0 · <仓库>` 标识。
+  1. 本技能的所有 CLI 输出均带 `wxsave v2.1.0 · CC BY-NC-SA 4.0 · <仓库>` 标识。
   2. 本技能产出的 **report.html / dashboard.html / privacy_report.html** 已在页脚自动写入署名横幅（技能名、版本、仓库、许可、数据仅本机）。**不要删除该横幅**。
   3. 转载本技能、改造衍生版本、或分发其产物时，必须保留上述署名与许可声明。
   4. 禁止任何商业使用（售卖、SaaS、收费课程/咨询、嵌入商业产品）。
@@ -39,7 +39,7 @@ version: 2.1.0
 2. Python 3.10+ 及依赖：`python -m pip install pycryptodome zstandard`
 3. 本机多个 python 时用**装了依赖**的那个；本机可用：
    `C:\Users\EDY\.workbuddy\binaries\python\envs\default\Scripts\python.exe`
-4. 命令里的 `scripts/wx_reader.py` 相对本技能目录（项目 `.workbuddy/skills/wechat-reader/` 或用户级 `~/.workbuddy/skills/wechat-reader/`）。
+4. 命令里的 `scripts/wx_reader.py` 相对本技能目录（项目 `.workbuddy/skills/wxsave/` 或用户级 `~/.workbuddy/skills/wxsave/`）。
 
 ## 快速开始
 
@@ -71,7 +71,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 | `archive-status` | 多账号归档清单 + 新鲜度（新鲜/稍旧/过期） |
 | `all` | 一条龙；可选 `--no-archive` / `--no-dashboard` / `--no-privacy` / `--top N` |
 
-通用参数：`--workdir`（默认 `~/.wechat-reader`）、`--account`、`--db-storage`、`--out`、`--keys-file <外部密钥>`（跳过自动提取，Mac 扫不到时的兜底）。
+通用参数：`--workdir`（默认 `~/.wxsave`）、`--account`、`--db-storage`、`--out`、`--keys-file <外部密钥>`（跳过自动提取，Mac 扫不到时的兜底）。
 
 ## 标准工作流
 

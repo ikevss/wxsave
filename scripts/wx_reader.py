@@ -479,7 +479,7 @@ def _print_summary(s):
 # ---------------------------------------------------------------- args
 
 def _common(p, workdir_default):
-    p.add_argument("--workdir", default=workdir_default, help="工作目录（默认 ~/.wechat-reader）")
+    p.add_argument("--workdir", default=workdir_default, help="工作目录（默认 ~/.wxsave）")
     p.add_argument("--account", default=None, help="账号关键字 / wxid")
     p.add_argument("--db-storage", default=None, help="手动指定 db_storage 路径")
     p.add_argument("--out", default=None, help="输出目录（默认 ./wechat-contacts）")

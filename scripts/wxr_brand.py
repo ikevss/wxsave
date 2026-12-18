@@ -10,19 +10,19 @@ import json
 import os
 import sys
 
-NAME = "wechat-reader"
+NAME = "wxsave"
 VERSION = "2.1.0"
 LICENSE = "CC BY-NC-SA 4.0"
-AUTHOR = "wechat-reader contributors"
+AUTHOR = "wxsave contributors"
 # 发布时替换成真实仓库地址；也支持环境变量覆盖
-REPO_URL = os.environ.get("WECHAT_READER_REPO", "https://github.com/ikevss/wechat-reader")
+REPO_URL = os.environ.get("WECHAT_READER_REPO", "https://github.com/ikevss/wxsave")
 SKILL_MD = "SKILL.md"
 
 # 各产出 HTML 里统一显示的署名横幅（内联样式，不依赖外部 CSS）
 BANNER_HTML = (
     '<div style="margin:26px 0 0;padding:14px 18px;background:#f8fafc;'
     'border-left:4px solid #2563eb;color:#475569;font-size:12px;line-height:1.8">'
-    '<b style="color:#1e293b">wechat-reader</b> v{version} · 由 '
+    '<b style="color:#1e293b">wxsave</b> v{version} · 由 '
     '<a href="{repo}" style="color:#2563eb;text-decoration:none">{repo}</a> 发布 · '
     '许可 {license}（署名 · 禁止商用 · 相同方式共享）· '
     '本页由该 Skill 自动生成，数据仅存本机。</div>'
@@ -64,7 +64,7 @@ def check_update(timeout: int = 8):
     if "github.com/" == REPO_URL.rstrip("/") or not REPO_URL.startswith("http"):
         return {"ok": False, "msg": "仓库地址未配置（仍是占位），无法检查更新"}
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "wechat-reader-version-check"})
+        req = urllib.request.Request(url, headers={"User-Agent": "wxsave-version-check"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             final = r.geturl().rstrip("/")
         latest = final.split("/")[-1].lstrip("v")
