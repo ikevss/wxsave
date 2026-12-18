@@ -1,0 +1,600 @@
+# -*- coding: utf-8 -*-
+"""wx_reader v2.0 — 微信 4.x 本地数据只读读取 CLI
+
+常用：
+  python scripts/wx_reader.py doctor
+  python scripts/wx_reader.py detect
+  python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
+  python scripts/wx_reader.py archive --days 30
+  python scripts/wx_reader.py dashboard
+  python scripts/wx_reader.py privacy-scan
+  python scripts/wx_reader.py import-archive --src <dir>
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import wxr_lib as L
+import wxr_platform as P
+import wxr_brand as BR
+
+
+def _print_header(title):
+    print("\n" + "=" * 60)
+    print("  " + title)
+    print("=" * 60)
+
+
+def parse_range(days: int, since: str | None, until: str | None):
+    now = datetime.datetime.now()
+    st = datetime.datetime.strptime(since, "%Y-%m-%d") if since else now - datetime.timedelta(days=days)
+    if until:
+        en = datetime.datetime.strptime(until, "%Y-%m-%d") + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+    else:
+        en = now
+    return int(st.timestamp()), int(en.timestamp())
+
+
+def _workdir(args):
+    return os.path.abspath(os.path.expanduser(getattr(args, "workdir", None) or L.default_workdir()))
+
+
+def _out(args):
+    return os.path.abspath(os.path.expanduser(args.out)) if getattr(args, "out", None) else os.path.join(os.getcwd(), "wechat-contacts")
+
+
+def _acct(args, w):
+    if getattr(args, "account", None):
+        return args.account
+    p = os.path.join(w, "current_account.json")
+    try:
+        return json.load(open(p, encoding="utf-8")).get("account_id", "default")
+    except Exception:
+        return "default"
+
+
+def _account_dir(args, w):
+    """微信账号目录（db_storage 的上一级）。"""
+    p = os.path.join(w, "current_account.json")
+    try:
+        db = json.load(open(p, encoding="utf-8")).get("db_storage", "")
+        if db:
+            return os.path.dirname(db.rstrip("\\/"))
+    except Exception:
+        pass
+    if getattr(args, "db_storage", None):
+        return os.path.dirname(os.path.abspath(os.path.expanduser(args.db_storage)).rstrip("\\/"))
+    c, _ = L.pick_db_storage(account=getattr(args, "account", None))
+    return os.path.dirname(c["path"].rstrip("\\/"))
+
+
+def _wechat_info():
+    try:
+        return P.detect_wechat()
+    except Exception as e:
+        return {"platform": sys.platform, "version": "", "exe": "", "running": False, "support": str(e)}
+
+
+def _resolve_db(args):
+    if getattr(args, "db_storage", None):
+        return os.path.abspath(os.path.expanduser(args.db_storage)), None
+    c, _ = L.pick_db_storage(account=getattr(args, "account", None))
+    return c["path"], c["account_id"]
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_version(args):
+    _print_header("版本与来源")
+    BR.print_version()
+    if getattr(args, "check_update", False):
+        r = BR.check_update()
+        print("  GitHub 检查:", r["msg"])
+
+
+def cmd_detect(args):
+    cands = L.find_db_storages(args.db_storage)
+    if args.account:
+        cands = [c for c in cands if args.account.lower() in c["account_dir"].lower() or args.account.lower() in c["path"].lower()]
+    if args.json:
+        print(json.dumps(cands, ensure_ascii=False, indent=2))
+        return
+    print(f"发现 {len(cands)} 个 db_storage 候选（按最近活跃倒序）：")
+    for i, c in enumerate(cands):
+        print(f"\n[{i}] {c['account_dir']}  account_id={c['account_id']}")
+        print(f"    路径: {c['path']}")
+        print(f"    最近活跃: {c['last_active']}   looks_active={c['looks_active']}")
+    if cands:
+        print(f"\n当前将使用: {cands[0]['path']}")
+        print(f"对应账号: {cands[0]['account_id']}  ({cands[0]['account_dir']})")
+
+
+def cmd_doctor(args):
+    _print_header("环境自检")
+    print(BR.cli_header())
+    print("Python:", sys.version.replace("\n", " "), "|", sys.executable)
+    print("平台:", sys.platform)
+    for mod in ("Crypto", "zstandard"):
+        try:
+            __import__(mod)
+            print(f"{mod}: OK")
+        except Exception:
+            print(f"{mod}: 缺失 -> pip install pycryptodome zstandard")
+    vd = L.vendor_dir()
+    for f in ("wcdb_key_tool_windows.py", "silk_v3_decoder.exe"):
+        print(f"vendor/{f}:", "OK" if os.path.exists(os.path.join(vd, f)) else "缺失")
+    info = _wechat_info()
+    print("\n微信:")
+    P.print_wechat(info)
+    try:
+        c, allc = L.pick_db_storage(getattr(args, "db_storage", None), getattr(args, "account", None))
+        print("\n当前账号:", c["account_id"], "|", c["path"], "| 最近活跃:", c["last_active"])
+        if len(allc) > 1:
+            print("其他候选:", ", ".join(x["account_dir"] for x in allc[1:4]))
+    except SystemExit as e:
+        print("\n数据目录: 未找到 -", e)
+
+
+def cmd_keys(args):
+    db, acct = _resolve_db(args)
+    w = _workdir(args)
+    keys_path = os.path.abspath(os.path.expanduser(args.out)) if args.out else os.path.join(w, "keys.json")
+    _print_header("提取密钥")
+    print("db_storage:", db)
+    print("输出:", keys_path)
+    L.ensure_dir(os.path.dirname(os.path.abspath(keys_path)))
+    if getattr(args, "keys_file", None):
+        keys = L.load_keys_file(args.keys_file, db)
+        L._save_keys_normalized(keys, keys_path)
+        print(f"已导入外部密钥 {len(keys)} 个 → {keys_path}")
+        return
+    keys = L.extract_keys(db, keys_path)
+    print(f"完成：{len(keys)} 个库密钥（当前账号 {acct or '自动'}）")
+
+
+def cmd_decrypt(args):
+    w = _workdir(args)
+    if getattr(args, "keys_file", None):
+        keys_path = os.path.abspath(os.path.expanduser(args.keys_file))
+    else:
+        keys_path = os.path.abspath(os.path.expanduser(args.keys)) if args.keys else os.path.join(w, "keys.json")
+    dec_dir = os.path.abspath(os.path.expanduser(args.out)) if args.out else os.path.join(w, "decrypted")
+    db = args.db_storage and os.path.abspath(os.path.expanduser(args.db_storage))
+    if not db:
+        c, _ = L.pick_db_storage(account=args.account)
+        db = c["path"]
+    if not os.path.exists(keys_path):
+        raise SystemExit("缺 keys 文件: " + keys_path + "（先跑 keys 或 all）")
+    keys = L.load_keys_file(keys_path)
+    _print_header("解密数据库")
+    print("db_storage:", db)
+    print("keys:", keys_path, f"({len(keys)})")
+    print("输出:", dec_dir)
+    ok, fail, skipped, total = L.decrypt_all(db, keys, dec_dir)
+    print(f"解密: {ok} 成功 / {fail} 失败 / {skipped} 跳过（无密钥） / {total/1024/1024:.1f}MB")
+    if not args.no_wal:
+        files, pages = L.replay_wal(db, dec_dir, keys)
+        print(f"WAL 回放: {files} 个库 / {pages} 页")
+    print("完成。解密目录:", dec_dir)
+
+
+def cmd_export(args):
+    w = _workdir(args)
+    dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
+    out = _out(args)
+    if not os.path.isdir(dec_dir):
+        raise SystemExit("解密目录不存在: " + dec_dir + "（先跑 decrypt/all）")
+    start, end = parse_range(args.days, args.since, args.until)
+    _print_header("导出微信数据")
+    print("解密目录:", dec_dir)
+    print("输出目录:", out)
+    print("时间范围:", L.fmt_ts(start), "至", L.fmt_ts(end))
+    wx = _wechat_info()
+    s = L.export_all(dec_dir, out, start, end, args.account or "",
+                     extra={"wechat_version": wx.get("version", ""), "platform": wx.get("platform", "")})
+    _print_summary(s)
+    print("\n完成 ->", out)
+
+
+def cmd_voice_wav(args):
+    w = _workdir(args)
+    dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
+    out = os.path.abspath(os.path.expanduser(args.out)) if args.out else os.path.join(os.getcwd(), "wechat-voice-wav")
+    if not os.path.isdir(dec_dir):
+        raise SystemExit("解密目录不存在: " + dec_dir)
+    _print_header("语音解码为 WAV（不识字）")
+    res = L.decode_voice_latest(dec_dir, out, args.limit)
+    print(f"解出 {len(res)} 条 WAV → {out}")
+    for r in res[:10]:
+        print("  ", r[1], os.path.basename(r[0]), f"{r[3]:,}B")
+    print("说明：仅解码为音频，不做语音识别。")
+
+
+def cmd_archive(args):
+    import wxr_archive as A
+    w = _workdir(args)
+    dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
+    out = _out(args)
+    if not os.path.isdir(dec_dir):
+        raise SystemExit("解密目录不存在: " + dec_dir)
+    start, end = parse_range(args.days, args.since, args.until)
+    acct = _acct(args, w)
+    _print_header("按会话归档")
+    print("解密目录:", dec_dir)
+    print("输出目录:", out, "| 账号:", acct)
+    res = A.build_archive(dec_dir, out, acct, start, end)
+    print(f"会话 {res['conversation_count']} 个 · 消息 {res['total_messages']:,} 条")
+    print("归档目录:", res["archive_root"])
+
+
+def cmd_dashboard(args):
+    import wxr_dashboard as D
+    w = _workdir(args)
+    out = _out(args)
+    acct = _acct(args, w)
+    arch = os.path.abspath(os.path.expanduser(args.archive)) if args.archive else os.path.join(out, "archive", acct)
+    if not os.path.isdir(arch):
+        raise SystemExit("归档目录不存在: " + arch + "（先跑 archive）")
+    dst = os.path.join(out, "dashboard.html")
+    _print_header("生成看板")
+    res = D.build_dashboard(arch, dst, args.top)
+    print(f"会话 {res['conversations']} 个 · 消息 {res['messages']:,} 条 · {res['bytes']/1024/1024:.1f}MB")
+    print("看板:", res["html"])
+
+
+def cmd_privacy(args):
+    import wxr_privacy as PR
+    w = _workdir(args)
+    out = _out(args)
+    acct = _acct(args, w)
+    arch = os.path.abspath(os.path.expanduser(args.archive)) if args.archive else os.path.join(out, "archive", acct)
+    if not os.path.isdir(arch):
+        raise SystemExit("归档目录不存在: " + arch + "（先跑 archive）")
+    _print_header("隐私扫描")
+    res = PR.scan_archive(arch, out)
+    print("扫描消息:", f"{res['scanned_messages']:,}")
+    for k, v in res["counts"].items():
+        print(f"  {k}: {v}")
+    print("报告:", os.path.join(out, "privacy_report.html"))
+
+
+def cmd_media_key(args):
+    import wxr_media as M
+    w = _workdir(args)
+    acct = _acct(args, w)
+    adir = _account_dir(args, w)
+    _print_header("图片密钥推导（MMKV 离线派生）")
+    print("账号:", acct)
+    print("账号目录:", adir)
+    L.ensure_dir(w)
+    res = M.find_media_key(adir, acct)
+    if not res:
+        raise SystemExit("未找到可用图片密钥：有 V2 .dat 样本吗？/ 能读 MMKV statistic 吗？")
+    print(f"code: {res['code']} | 验签: {res['hits']}/{res['tested']} 张 | xor: {res['xor_key']}")
+    print("aes_key:", res["aes_key"][:4] + "…" + res["aes_key"][-2:] + "（已存 media_key.json）")
+    mp = os.path.join(w, "media_key.json")
+    json.dump(res, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("保存:", mp)
+
+
+def cmd_media_decrypt(args):
+    import wxr_media as M
+    w = _workdir(args)
+    acct = _acct(args, w)
+    adir = _account_dir(args, w)
+    out = _out(args)
+    mp = os.path.join(w, "media_key.json")
+    mk = None
+    if os.path.exists(mp) and not args.refresh_key:
+        try:
+            mk = json.load(open(mp, encoding="utf-8"))
+        except Exception:
+            mk = None
+    if not mk:
+        mk = M.find_media_key(adir, acct)
+        if not mk:
+            raise SystemExit("未找到图片密钥；先跑 media-key")
+        L.ensure_dir(w)
+        json.dump(mk, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    dst = os.path.join(out, "media_decrypted")
+    _print_header("解密 .dat 图片")
+    stats, files = M.decrypt_media_dir(adir, dst, mk, args.limit, args.recent_days)
+    print("扫描:", stats["scanned"], "| 成功:", stats["ok"], "| 失败:", stats["fail"], "| 类型:", stats["by_ext"])
+    print("输出:", dst)
+
+
+def cmd_search(args):
+    w = _workdir(args)
+    out = _out(args)
+    acct = _acct(args, w)
+    arch = os.path.join(out, "archive", acct)
+    if not os.path.isdir(arch):
+        raise SystemExit("归档目录不存在: " + arch + "（先跑 archive/all）")
+    summ = json.load(open(os.path.join(arch, "_summary.json"), encoding="utf-8"))
+    q = args.query.lower()
+    hits = []
+    scanned = 0
+    for c in summ.get("conversations", []):
+        jp = os.path.join(arch, *c["json"].split("/"))
+        try:
+            doc = json.load(open(jp, encoding="utf-8"))
+        except Exception:
+            continue
+        for m in doc.get("messages", []):
+            scanned += 1
+            txt = str(m.get("content") or "")
+            snd = str(m.get("sender") or "")
+            if q in txt.lower() or q in snd.lower() or q in doc.get("name", "").lower():
+                hits.append([str(m.get("timestamp", ""))[:16].replace("T", " "), doc.get("name", ""),
+                             snd, txt.replace("\n", " ")[:160]])
+    hits.sort(key=lambda x: x[0], reverse=True)
+    print(f"搜「{args.query}」— 扫描 {scanned:,} 条，命中 {len(hits):,} 条（显示最新 {min(args.limit, len(hits))} 条）")
+    for h in hits[:args.limit]:
+        print(f"[{h[0]}] {h[1]} | {h[2]}: {h[3]}")
+
+
+def cmd_archive_status(args):
+    w = _workdir(args)
+    out = _out(args)
+    arch = os.path.join(out, "archive")
+    if not os.path.isdir(arch):
+        raise SystemExit("还没有归档: " + arch + "（先跑 archive/all）")
+    cur = _acct(args, w)
+    import datetime as _dt
+    _print_header("归档状态（多账号 / 新鲜度）")
+    any_one = False
+    for d in sorted(os.listdir(arch)):
+        ip = os.path.join(arch, d, "_account_info.json")
+        if not os.path.isfile(ip):
+            continue
+        any_one = True
+        info = json.load(open(ip, encoding="utf-8"))
+        le = info.get("last_export_at", "")
+        state = "未知"
+        try:
+            age = (_dt.datetime.now() - _dt.datetime.strptime(le, "%Y-%m-%d %H:%M:%S")).total_seconds() / 3600
+            state = "新鲜" if age <= 24 else ("稍旧" if age <= 24 * 7 else "过期（建议重跑 all）")
+        except Exception:
+            pass
+        mark = " ← 当前登录" if d == cur else ""
+        print(f"{d}{mark}: {info.get('conversation_count', 0)} 会话 · {info.get('total_messages', 0):,} 消息 · 更新于 {le} · {state}")
+    if not any_one:
+        print("（没有归档）")
+
+
+def cmd_import_archive(args):
+    src = os.path.abspath(os.path.expanduser(args.src))
+    if not os.path.isdir(src):
+        raise SystemExit("src 不存在: " + src)
+    out = _out(args)
+    acct = args.account or os.path.basename(src.rstrip("\\/")) or "imported"
+    dst = os.path.join(out, "archive", acct)
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
+    print("已导入归档 →", dst)
+    print("可执行: python scripts/wx_reader.py dashboard --out", out, "--account", acct)
+
+
+def cmd_all(args):
+    import wxr_archive as A
+    import wxr_dashboard as D
+    import wxr_privacy as PR
+    w = _workdir(args)
+    out = _out(args)
+    dec_dir = os.path.join(w, "decrypted")
+    keys_path = os.path.join(w, "keys.json")
+
+    _print_header("① 发现当前登录账号")
+    print(BR.cli_header())
+    wx = _wechat_info()
+    print("微信版本:", wx.get("version") or "未探测到", "|", wx.get("support", ""))
+    c, cands = L.pick_db_storage(args.db_storage, args.account)
+    db = c["path"]
+    print("账号:", c["account_id"], "|", c["account_dir"])
+    print("db_storage:", db)
+    print("最近活跃:", c["last_active"], "| looks_active =", c["looks_active"])
+    if len(cands) > 1:
+        print("其他候选:", ", ".join(x["account_dir"] for x in cands[1:4]))
+    L.ensure_dir(w)
+    json.dump({"account_id": c["account_id"], "db_storage": db, "updated_at": L.now_str()},
+              open(os.path.join(w, "current_account.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+    _print_header("② 提取密钥")
+    if getattr(args, "keys_file", None):
+        keys = L.load_keys_file(args.keys_file, db)
+        L._save_keys_normalized(keys, keys_path)
+        print(f"从 --keys-file 导入 {len(keys)} 个密钥")
+    else:
+        keys = L.extract_keys(db, keys_path)
+        print(f"拿到 {len(keys)} 个库密钥")
+
+    _print_header("③ 解密")
+    ok, fail, skipped, total = L.decrypt_all(db, keys, dec_dir)
+    print(f"解密: {ok} 成功 / {fail} 失败 / {skipped} 跳过 / {total/1024/1024:.1f}MB")
+    files, pages = L.replay_wal(db, dec_dir, keys)
+    print(f"WAL 回放: {files} 个库 / {pages} 页")
+
+    _print_header("④ 导出")
+    start, end = parse_range(args.days, args.since, args.until)
+    print("时间范围:", L.fmt_ts(start), "至", L.fmt_ts(end))
+    s = L.export_all(dec_dir, out, start, end, c["account_id"],
+                     extra={"wechat_version": wx.get("version", ""), "platform": wx.get("platform", "")})
+    _print_summary(s)
+
+    arch_dir = os.path.join(out, "archive", c["account_id"])
+    if not args.no_archive:
+        _print_header("⑤ 按会话归档")
+        ares = A.build_archive(dec_dir, out, c["account_id"], start, end)
+        print(f"会话 {ares['conversation_count']} 个 · 消息 {ares['total_messages']:,} 条")
+        print("归档目录:", ares["archive_root"])
+        s.setdefault("counts", {})
+        s["counts"]["archive_conversations"] = ares["conversation_count"]
+        s["counts"]["archive_messages"] = ares["total_messages"]
+
+    if not args.no_dashboard:
+        _print_header("⑥ 看板")
+        dres = D.build_dashboard(arch_dir, os.path.join(out, "dashboard.html"), args.top)
+        print(f"看板 {dres['conversations']} 会话 / {dres['messages']:,} 消息 / {dres['bytes']/1024/1024:.1f}MB -> dashboard.html")
+        s.setdefault("counts", {})
+        s["counts"]["dashboard_conversations"] = dres["conversations"]
+
+    if not args.no_privacy:
+        _print_header("⑦ 隐私扫描")
+        pres = PR.scan_archive(arch_dir, out)
+        hits = sum(pres.get("counts", {}).values())
+        print("命中:", hits, "|", " ".join(f"{k}={v}" for k, v in pres.get("counts", {}).items()))
+        s.setdefault("counts", {})
+        s["counts"]["privacy_hits"] = hits
+
+    json.dump(s, open(os.path.join(out, "summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print("\n完成。输出目录:", out)
+    print("报告:", os.path.join(out, "report.html"))
+    print("看板:", os.path.join(out, "dashboard.html"))
+
+
+def _print_summary(s):
+    c = s.get("counts", {})
+    print("-" * 60)
+    print(f"联系人 {c.get('contacts_total',0):,}（好友 {c.get('friends',0):,} / 群 {c.get('groups',0):,} / "
+          f"公众号 {c.get('official',0):,} / 企微 {c.get('openim',0):,}）")
+    print(f"活跃会话 {c.get('sessions_active',0):,} | 消息 {c.get('messages',0):,} | 朋友圈 {c.get('moments',0):,} | "
+          f"收藏 {c.get('favorites',0):,}")
+    print(f"文件 {c.get('files',0):,} | 图片 {c.get('images',0):,} | 视频 {c.get('videos',0):,} | 语音 {c.get('voice',0):,} | "
+          f"头像更新 {c.get('heads',0):,}")
+    print(f"搜索 {c.get('search',0):,} | 好友申请 {c.get('friend_requests',0):,} | "
+          f"转账总 {c.get('transfers_total',0)} | 红包总 {c.get('red_envelopes_total',0)}")
+    print("-" * 60)
+
+
+# ---------------------------------------------------------------- args
+
+def _common(p, workdir_default):
+    p.add_argument("--workdir", default=workdir_default, help="工作目录（默认 ~/.wechat-reader）")
+    p.add_argument("--account", default=None, help="账号关键字 / wxid")
+    p.add_argument("--db-storage", default=None, help="手动指定 db_storage 路径")
+    p.add_argument("--out", default=None, help="输出目录（默认 ./wechat-contacts）")
+    p.add_argument("--keys-file", default=None, help="外部密钥文件（跳过自动提取；支持本库格式 / hex 列表）")
+
+
+def build_parser():
+    wd = os.environ.get("WECHAT_READER_WORKDIR") or L.default_workdir()
+    ap = argparse.ArgumentParser(prog="wx_reader", description="微信 4.x 本地数据只读读取 CLI (v2.0)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("version", help="查看版本 / 检查 GitHub 更新")
+    p.add_argument("--check-update", action="store_true", help="联网检查 GitHub 最新版")
+    p.set_defaults(fn=cmd_version)
+
+    p = sub.add_parser("detect", help="发现账号与 db_storage")
+    _common(p, wd)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_detect)
+
+    p = sub.add_parser("doctor", help="环境自检（依赖/微信版本/账号）")
+    _common(p, wd)
+    p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("keys", help="从微信进程内存提取数据库密钥")
+    _common(p, wd)
+    p.set_defaults(fn=cmd_keys)
+
+    p = sub.add_parser("decrypt", help="解密数据库到明文目录")
+    _common(p, wd)
+    p.add_argument("--keys", default=None)
+    p.add_argument("--no-wal", action="store_true")
+    p.set_defaults(fn=cmd_decrypt)
+
+    p = sub.add_parser("export", help="导出 CSV/报告（用已解密目录）")
+    _common(p, wd)
+    p.add_argument("--decrypted", default=None)
+    p.add_argument("--days", type=int, default=30)
+    p.add_argument("--since", default=None)
+    p.add_argument("--until", default=None)
+    p.set_defaults(fn=cmd_export)
+
+    p = sub.add_parser("archive", help="按会话归档 MD+JSON")
+    _common(p, wd)
+    p.add_argument("--decrypted", default=None)
+    p.add_argument("--days", type=int, default=30)
+    p.add_argument("--since", default=None)
+    p.add_argument("--until", default=None)
+    p.set_defaults(fn=cmd_archive)
+
+    p = sub.add_parser("dashboard", help="生成单文件可交互看板")
+    _common(p, wd)
+    p.add_argument("--archive", default=None, help="归档账号目录（默认 <out>/archive/<account>）")
+    p.add_argument("--top", type=int, default=60, help="带明细的会话数（默认 60）")
+    p.set_defaults(fn=cmd_dashboard)
+
+    p = sub.add_parser("privacy-scan", help="扫描消息隐私（手机号/邮箱/证件/密钥词）")
+    _common(p, wd)
+    p.add_argument("--archive", default=None)
+    p.set_defaults(fn=cmd_privacy)
+
+    p = sub.add_parser("import-archive", help="导入别人导出的归档（Mac 读 Windows 归档）")
+    _common(p, wd)
+    p.add_argument("--src", required=True, help="要导入的归档账号目录")
+    p.set_defaults(fn=cmd_import_archive)
+
+    p = sub.add_parser("voice-wav", help="把最近若干条语音解成 WAV（不识字）")
+    _common(p, wd)
+    p.add_argument("--decrypted", default=None)
+    p.add_argument("--limit", type=int, default=5)
+    p.set_defaults(fn=cmd_voice_wav)
+
+    p = sub.add_parser("media-key", help="MMKV 离线派生图片密钥（.dat V2）")
+    _common(p, wd)
+    p.set_defaults(fn=cmd_media_key)
+
+    p = sub.add_parser("media-decrypt", help="解密最近 N 张 .dat 图片（V2/V0）")
+    _common(p, wd)
+    p.add_argument("--limit", type=int, default=30)
+    p.add_argument("--recent-days", type=int, default=0)
+    p.add_argument("--refresh-key", action="store_true")
+    p.set_defaults(fn=cmd_media_decrypt)
+
+    p = sub.add_parser("search", help="在归档里搜消息/发送人/会话名")
+    _common(p, wd)
+    p.add_argument("--query", required=True)
+    p.add_argument("--limit", type=int, default=30)
+    p.set_defaults(fn=cmd_search)
+
+    p = sub.add_parser("archive-status", help="多账号归档清单 + 新鲜度")
+    _common(p, wd)
+    p.set_defaults(fn=cmd_archive_status)
+
+    p = sub.add_parser("all", help="一条龙：发现→密钥→解密→导出→归档→看板→隐私")
+    _common(p, wd)
+    p.add_argument("--days", type=int, default=30)
+    p.add_argument("--since", default=None)
+    p.add_argument("--until", default=None)
+    p.add_argument("--no-archive", action="store_true")
+    p.add_argument("--no-dashboard", action="store_true")
+    p.add_argument("--no-privacy", action="store_true")
+    p.add_argument("--top", type=int, default=60)
+    p.set_defaults(fn=cmd_all)
+
+    return ap
+
+
+def main():
+    ap = build_parser()
+    args = ap.parse_args()
+    try:
+        args.fn(args)
+    except BrokenPipeError:
+        pass
+
+
+if __name__ == "__main__":
+    main()
