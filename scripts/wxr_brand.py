@@ -42,8 +42,8 @@ def version_info() -> dict:
     info = {"name": NAME, "version": VERSION, "license": LICENSE,
             "repo": REPO_URL, "latest": None, "update_available": None, "note": ""}
     info["note"] = (
-        "未联网检查。发布后可用 --check-update 查 GitHub 最新版；"
-        "当前仓库地址若为占位，请先替换 WECHAT_READER_REPO / REPO_URL。"
+        "用 --check-update 查 GitHub 最新版（只查 release，不传任何用户数据）；"
+        "仓库地址可用环境变量 WECHAT_READER_REPO 覆盖。"
     )
     return info
 
