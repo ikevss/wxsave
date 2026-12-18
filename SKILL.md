@@ -2,10 +2,10 @@
 name: wxsave
 description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.1.0
+version: 2.2.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.1.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.2.0）
 
 ## 这是什么
 
@@ -68,8 +68,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 
 常用对应：
 
-- 联系人 → `contacts.csv`（`是否好友=是` 才是好友）
-- 近一周/近一月聊天 → `--days 7` / `30` → `messages.csv` 或 `archive/<account>/有聊天记录/`
+- 联系人 → `contacts.csv`（`是否好友=是` 才是好友）- 近一周/近一月聊天 → `--days 7` / `30` → `messages.csv` 或 `archive/<account>/有聊天记录/`
 - 某人朋友圈 → `moments.csv` 按发布者筛
 - 看整体/翻会话 → `dashboard.html`
 - 隐私排查 → `privacy_report.html`；语音 → `voice-wav`
@@ -107,8 +106,8 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 
 ## 铁律（必须遵守）
 
-1. **真实好友 ≈ 486**（个人号 且 有私聊会话 或 有备注）。**绝不把 2 万+ 的 contact 总记录说成"好友"**（含 1.9 万群成员）。口径细节见 `references/boundaries.md`。
-2. `flag=3` 的 969 是**公众号**，不是好友。
+1. **导出的联系人远多于真实好友**：全库混着群成员、公众号、系统号。真实好友按「个人号 且（有私聊会话 或 有备注）」计算。**绝不把 contact 总记录数说成"好友"**。口径细节见 `references/boundaries.md`。
+2. `flag=3` 的记录是**公众号**，不是好友。
 3. **当前登录账号本人**（`是否本人=是`）——不算好友、关系榜要剔除；以 account_id==username 判定，换账号同样适用。
 4. 标签：库里只有 23 个标签名，**无归属分配**；建议标签是推断；**不能自动写 wx 标签**（自绘界面），只出清单手动打。
 5. 每次用前重新 `all`（或至少 detect）；别拿上次的导出结果当最新（WAL 会有增量）。
@@ -117,7 +116,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 
 ## 平台 / 版本
 
-- **Windows**：已实测（wx 4.2.0.53；30/30 库、2.2GB、WAL、导出、归档、看板、隐私、语音解码通过）。凭据获取走 `vendor/wcdb_key_tool_windows.py`（只读探测运行中的客户端，无需管理员、不重启客户端）。
+- **Windows**：已实测（wx 4.2.0.53；30/30 库、WAL、导出、归档、看板、隐私、语音解码通过）。凭据获取走 `vendor/wcdb_key_tool_windows.py`（只读探测运行中的客户端，无需管理员、不重启客户端）。
 - **macOS**：路径探测/导出/归档/看板代码兼容，**未实测**。自动获取凭据走 Mach 探测（需 sudo，可能需关 SIP；4.1+ 可能扫不到）→ 失败用 `--keys-file` 或 `import-archive`。见 `references/platform_mac.md`。
 - 版本：`doctor` 探测 wx 版本并给支持度；`summary.json` 记录版本；每库 HMAC 校验，结构一变立即报错。
 - 换账号：`detect` 自动列出；`--account` 指定。
@@ -128,8 +127,8 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.1.0 · **许可**：CC BY-NC-SA 4.0（署名 · 禁止商用 · 相同方式共享）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
-- CLI 输出自带版本标识；产出 HTML 页脚自动带署名横幅，**不要删除**。
+- **名称**：wxsave · **版本**：2.2.0 · **许可**：CC BY-NC-SA 4.0（署名 · 禁止商用 · 相同方式共享）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- CLI 输出自带版本标识；产出 HTML 页脚自动带署名横幅，**不要删除**。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 转载、衍生、分发产物须保留署名与许可声明；禁止商业使用。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。
 

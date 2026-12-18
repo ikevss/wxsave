@@ -19,7 +19,7 @@
 | contact/contact.db | chat_room | 群聊基本信息 |
 | contact/contact.db | chat_room_info_detail | 群公告/群详情 |
 | contact/contact.db | chatroom_member | 群成员关系 |
-| contact/contact.db | contact | 联系人/好友（真实好友 486 为主） |
+| contact/contact.db | contact | 联系人/好友（是否好友已标好，别把全表当好友） |
 | contact/contact.db | contact_label | 联系人标签（23 个名称） |
 | contact/contact.db | encrypt_name2id | 加密用户名映射 |
 | contact/contact.db | name2id | 用户名→数字 ID 映射 |
@@ -115,10 +115,10 @@
 | message/biz_message_4.db | Msg_*（8 张） | 消息表（后缀 = 会话 username 的 MD5） |
 | message/media_0.db | Name2Id | 用户名映射 |
 | message/media_0.db | TimeStamp | 时间戳 |
-| message/media_0.db | VoiceInfo | 语音消息（2515） |
+| message/media_0.db | VoiceInfo | 语音消息 |
 | message/media_1.db | Name2Id | 用户名映射 |
 | message/media_1.db | TimeStamp | 时间戳 |
-| message/media_1.db | VoiceInfo | 语音消息（2515） |
+| message/media_1.db | VoiceInfo | 语音消息 |
 | message/message_0.db | DeleteInfo | 删除信息 |
 | message/message_0.db | DeleteResInfo | 删除资源信息 |
 | message/message_0.db | HistoryAddMsgInfo | 历史添加消息 |

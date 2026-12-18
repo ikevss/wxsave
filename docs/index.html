@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>wxsave — 让 Agent 拥有更丰富的 wx 沟通上下文</title>
-<meta name="description" content="wxsave 把本机 wx 的联系人、消息、朋友圈、收藏交给你的 Agent：可读、可分析、可结构化、可检索。只读、不联网、不写入。">
+<title>wxsave — 让 AI 助手，更懂你的微信</title>
+<meta name="description" content="wxsave 把你微信里的联系人、消息、朋友圈、收藏整理成随手能看的文件：能备份、能搜索、能给 AI 助手当上下文。全程只读，不上传，不改动微信。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -137,15 +137,15 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
 
 <header class="hero-bg">
   <div class="wrap hero">
-    <h1>让 Agent 拥有更丰富的沟通上下文</h1>
-    <p class="lead">wxsave 把本机 wx 的联系人、消息、朋友圈、收藏，交给你的 Agent：可读、可分析、可结构化、可检索。只读，不联网，不写入。</p>
+    <h1>让 AI 助手，更懂你的微信</h1>
+    <p class="lead">wxsave 把你微信里的联系人、消息、朋友圈、收藏，整理成随手能看的文件：能备份、能搜索、能给 AI 助手当上下文。全程只读，不上传，不改动你的微信。</p>
     <div class="btns">
       <a class="btn" href="https://github.com/ikevss/wxsave">开始使用 →</a>
       <a class="btn sec" href="#how">看它怎么工作</a>
     </div>
 
     <div class="agents">
-      <div class="lbl">标准 SKILL.md 格式 · 可被这些 Agent 直接调用</div>
+      <div class="lbl">标准技能格式 · 支持这些 AI 助手与编程助手</div>
       <div class="marquee" id="marquee">
         <ul>
           <li><b>CC</b> Claude Code</li><li><b>CX</b> Codex</li><li><b>GK</b> Grok</li>
@@ -171,46 +171,46 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
 <section class="wrap" id="features">
   <div class="sec-head">
     <span class="tag">能力</span>
-    <h2>一条命令，十类上下文交给 Agent</h2>
-    <p>联系人、会话、消息、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像更新——连同归档和索引，一起落在你指定的目录。</p>
+    <h2>一条命令，十类内容都拿到</h2>
+    <p>联系人、会话、消息、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像更新——整理成普通文件，落在你指定的文件夹。</p>
   </div>
   <div class="grid3">
-    <div class="card"><div class="ic">01</div><h3>只读获取凭据</h3><p>从运行中的客户端只读探测本地库凭据，30 个库全部验签通过。不退出、不重启客户端。</p></div>
-    <div class="card"><div class="ic">02</div><h3>WAL 回放</h3><p>新消息先落在 WAL 里。回放之后，连还没写进主库的内容也一起导出。</p></div>
-    <div class="card"><div class="ic">03</div><h3>按会话归档</h3><p>每个会话一份 MD + JSON，配三份索引。归档落盘后检索是秒级，不必再读库。</p></div>
-    <div class="card"><div class="ic">04</div><h3>可交互看板</h3><p>单文件 HTML：会话排行、按日时间线、全文搜索。双击就开，不联网。</p></div>
-    <div class="card"><div class="ic">05</div><h3>隐私扫描</h3><p>手机号、邮箱、证件号、卡号、密钥词。片段做遮罩，报告只留本机。</p></div>
-    <div class="card"><div class="ic">06</div><h3>图片原图</h3><p>账号级凭据从 MMKV 派生，V2 与 V0 的 .dat 导出为 jpg / png，实测 8/8 验签。</p></div>
+    <div class="card"><div class="ic">01</div><h3>自动接入，不动你的微信</h3><p>不用退出、不用重启微信，也不用手动找文件。工具自己完成接入，30 个数据库全部校验通过。</p></div>
+    <div class="card"><div class="ic">02</div><h3>消息不漏</h3><p>连刚收到、还没写进档案的新消息也一起导出。</p></div>
+    <div class="card"><div class="ic">03</div><h3>按人整理</h3><p>每个会话一份文档 + 索引。整理完找东西是秒级，不用每次重新读取。</p></div>
+    <div class="card"><div class="ic">04</div><h3>一张看板看全局</h3><p>谁聊得多、哪天聊得勤，点开就有，还能全文搜索。双击就开，不联网。</p></div>
+    <div class="card"><div class="ic">05</div><h3>隐私自查</h3><p>自动找出聊天里的手机号、邮箱、证件号、卡号，片段自动打码，报告只留在你电脑上。</p></div>
+    <div class="card"><div class="ic">06</div><h3>图片原图找回</h3><p>聊天里的加密图片转回能直接看的 jpg / png，实测验签全部通过。</p></div>
   </div>
 </section>
 
 <section class="wrap">
   <div class="sec-head">
     <span class="tag">流程</span>
-    <h2>从加密库到可读上下文</h2>
-    <p>左边是 wx 原本锁着的，右边是跑完一条命令之后，Agent 能读到的。</p>
+    <h2>从锁在电脑里，到随手能看</h2>
+    <p>左边是微信原本给你的（锁在加密文件里），右边是跑完一条命令之后你手上的东西。</p>
   </div>
   <img src="assets/data-flow.png" alt="效果示意图：加密数据库转化为 CSV 表格、图表和图片卡片" style="max-width:820px;margin:0 auto 40px">
   <div class="frow">
     <figure><img src="assets/terminal.png" alt="终端里运行 all 命令的真实输出，显示七道工序"></figure>
     <div>
-      <h3>七道工序，每步都能单独跑</h3>
-      <p>一条龙是 all，拆开是七个命令。哪一步出问题，就只重跑那一步。</p>
+      <h3>七步流程，哪步出问题就单独重来</h3>
+      <p>平时一条命令全跑完；出了问题，只重跑出问题的那一步。</p>
       <ul class="pts">
-        <li>发现账号 → 获取凭据 → 打开本地库与 WAL</li>
-        <li>导出十类 → 归档 → 看板 → 隐私扫描</li>
-        <li>微信版本写进 summary，格式一变立刻报错</li>
+        <li>找到账号 → 接入 → 读取（含最新消息）</li>
+        <li>导出十类 → 按人归档 → 看板 → 隐私扫描</li>
+        <li>微信版本不匹配时会明确报错，不会乱来</li>
       </ul>
     </div>
   </div>
   <div class="frow">
     <div>
-      <h3>产出都是普通文件，文件管理器里直接看</h3>
-      <p>没有云端、没有账号。所有东西都是普通文件，放你指定的目录。</p>
+      <h3>产出都是普通文件，双击就能看</h3>
+      <p>没有云端、没有账号。所有东西都在你指定的文件夹里。</p>
       <ul class="pts">
-        <li>CSV 可直接用表格软件打开</li>
-        <li>MD + JSON 给人和 Agent 各自阅读</li>
-        <li>看板和隐私报告是单文件 HTML</li>
+        <li>表格用 Excel / WPS 直接打开</li>
+        <li>每个会话一份文档，人和 AI 都能读</li>
+        <li>看板和隐私报告是网页文件，双击就开</li>
       </ul>
     </div>
     <figure><img src="assets/tree.png" alt="导出的目录树，含 CSV、看板与按会话归档"></figure>
@@ -218,11 +218,11 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
   <div class="frow">
     <figure><img src="assets/dashboard.png" alt="可交互看板界面：会话列表、搜索框、消息时间线"></figure>
     <div>
-      <h3>看板与隐私，都摆在同一张桌上</h3>
-      <p>看板负责看，隐私报告负责指出可能泄露的地方。两者都不上传任何数据。</p>
+      <h3>看板和隐私报告，都在同一处</h3>
+      <p>看板负责看，隐私报告负责提醒。两者都不会把你的数据传到网上。</p>
       <ul class="pts">
         <li>会话排行 / 时间线 / 消息搜索</li>
-        <li>五类隐私命中，片段已遮罩</li>
+        <li>五类隐私信息，片段已打码</li>
       </ul>
     </div>
   </div>
@@ -230,36 +230,46 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
 
 <section class="wrap">
   <div class="sec-head">
-    <span class="tag">数字</span>
-    <h2>口径纠正过的真实数字</h2>
-    <p>全库 23,262 条记录里，约 19,919 人只是群成员。真实好友是 486。</p>
+    <span class="tag">场景</span>
+    <h2>别人拿它做什么</h2>
+    <p>四类最常见的用法。你想到别的用法，也可以。</p>
   </div>
-  <div class="stats">
-    <div class="stat"><div class="n">486</div><div class="l">真实好友</div></div>
-    <div class="stat"><div class="n">30</div><div class="l">全部打开的库</div></div>
-    <div class="stat"><div class="n">46,741</div><div class="l">近 30 天消息</div></div>
-    <div class="stat"><div class="n">107</div><div class="l">归档会话</div></div>
+  <div class="grid3">
+    <div class="card"><div class="ic">备份</div><h3>把聊天按人存好</h3><p>每个会话一份文件，存在你自己指定的文件夹里。换手机、换电脑，记录都还在。</p></div>
+    <div class="card"><div class="ic">找</div><h3>想不起哪天说过什么</h3><p>打开看板搜一句话，或按人翻归档。不用在聊天窗口里一屏屏往回滚。</p></div>
+    <div class="card"><div class="ic">查</div><h3>看看自己存过哪些敏感信息</h3><p>一键扫描聊天里的手机号、卡号、证件号，片段自动打码，报告不出你的电脑。</p></div>
+    <div class="card"><div class="ic">AI</div><h3>让 AI 助手更懂你</h3><p>把沟通记录交给你的 AI 助手当上下文：帮你总结、整理人脉、提醒该回复谁。</p></div>
   </div>
 </section>
 
 <section class="wrap">
   <div class="sec-head">
-    <span class="tag">现场</span>
-    <h2>你想让 Agent 读到哪几样？</h2>
-    <p>勾选后拼出一条真实命令，所有参数都是工具实际支持的。</p>
+    <span class="tag">上手</span>
+    <h2>三步开始用</h2>
+    <p>前两步是准备，做一次就行。之后每次都对 AI 助手说一句话。</p>
   </div>
   <div class="builder">
-    <h3>命令构造器</h3>
-    <p style="color:var(--muted)">改参数，下面的命令会跟着变。</p>
-    <div class="opts">
-      <label><input type="checkbox" class="opt" data-arg="" checked> 全套十类</label>
-      <label><input type="checkbox" class="opt" data-arg="--no-dashboard"> 不要看板</label>
-      <label><input type="checkbox" class="opt" data-arg="--no-privacy"> 不要隐私扫描</label>
-      <label><input type="checkbox" class="opt" data-arg="--no-archive"> 不要归档</label>
-    </div>
-    <p style="color:var(--muted);font-size:13px">最近多少天：<input id="days" type="number" min="1" max="3650" value="30" style="width:84px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px"></p>
-    <div class="cmd"><code id="cmd">python scripts/wx_reader.py all --days 30</code></div>
-    <button class="copy" id="copy" type="button">复制命令</button>
+    <h3>第 1 步 · 装运行环境</h3>
+    <p style="color:var(--muted)">电脑上要有 Python（3.10 以上）。装好后复制这条命令运行一次：</p>
+    <div class="cmd"><code>python -m pip install pycryptodome zstandard</code></div>
+    <button class="copy" id="copy-dep" type="button">复制命令</button>
+    <p style="color:var(--muted);font-size:13px;margin-top:10px">不会装 Python？把下面的话发给你的 AI 助手，它会带你装好。</p>
+  </div>
+  <div class="builder" style="margin-top:20px">
+    <h3>第 2 步 · 把技能装进你的 AI 助手</h3>
+    <p style="color:var(--muted)">从 GitHub 下载本项目，把 <code>SKILL.md</code> 放进助手的技能目录（项目里有说明）。装好后助手就能听懂下面这些话。</p>
+  </div>
+  <div class="builder" style="margin-top:20px">
+    <h3>第 3 步 · 对助手说一句话</h3>
+    <p style="color:var(--muted)">提示词直接抄，改成你想要的就行：</p>
+    <ul class="pts">
+      <li>「导出我最近 30 天的聊天记录」</li>
+      <li>「最近谁和我聊得最多？给个排行」</li>
+      <li>「把我和张三的聊天整理成一份文档」</li>
+      <li>「扫扫我的聊天里存没存过银行卡号」</li>
+      <li>「看看我最近的聊天看板」</li>
+    </ul>
+    <p style="color:var(--muted);font-size:13px;margin-top:10px">跑完你会得到一组普通文件（表格、网页看板、按人归档），都在你指定的文件夹里。</p>
   </div>
 </section>
 
@@ -270,14 +280,14 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
     <p>限制也是事实。这些不是待办，是当前明确不做或做不到的事。</p>
   </div>
   <div class="faq">
-    <details open><summary>能自动写微信标签吗</summary><p>不能。微信 4.0 是自绘界面，没有可定位控件。只生成建议清单手动打；库里只有 23 个标签名，没有归属记录。</p></details>
-    <details><summary>语音能转成文字吗</summary><p>不做。近一月约 100 条语音可解成 WAV 自己听。以后需要时引导下载一个小 ASR 模型本地跑。</p></details>
-    <details><summary>图片原图拿得到吗</summary><p>V2 与 V0 的 .dat 可导出为 jpg / png，凭据从 MMKV 派生。wxgf 只落原样，视频原文件未做。</p></details>
-    <details><summary>为什么好友是 486 不是 2 万</summary><p>全库含约 19,919 名群成员、969 个公众号、企微与系统号。真实好友按「个人号且有私聊或有备注」计算。</p></details>
-    <details><summary>macOS 能用吗</summary><p>路径探测、本地库读取、导出、归档、看板代码兼容；自动获取凭据未实测。可用 --keys-file 或 import-archive。</p></details>
-    <details><summary>会改微信数据吗</summary><p>不会。全程只读源库，密钥只落本机 ~/.wxsave。不发消息、不加好友、不登录微信。</p></details>
-    <details><summary>数据会上传吗</summary><p>不会。项目对你的数据零网络请求。但产物含真实聊天原文，请只留本机，不要外发或提交 git。</p></details>
-    <details><summary>能拿账单或已删消息吗</summary><p>不能。账单、零钱、银行卡不在本地库；已彻底删除且无缓存的消息也拿不到。</p></details>
+    <details open><summary>能自动帮我打标签吗</summary><p>不能。微信的界面不开放自动操作。工具会给你一份建议清单，你自己手动打；标签的分组关系微信没有存，工具只能根据聊天情况推断建议。</p></details>
+    <details><summary>语音能转成文字吗</summary><p>暂时不做。语音可以转成能直接听的音频文件。以后需要时，工具会引导下载一个小巧的本地识别模型，不把语音传到网上。</p></details>
+    <details><summary>图片原图拿得到吗</summary><p>大部分聊天图片可以转回 jpg / png 原图。少数特殊格式只保留原样，视频暂不支持。</p></details>
+    <details><summary>导出的联系人怎么比通讯录人多</summary><p>导出的是数据库里的全部联系人记录，里面混着群成员、公众号和系统账号。真正的朋友按「聊过天或有备注的个人号」计算，导出的表格里已标好谁是好友。</p></details>
+    <details><summary>Mac 能用吗</summary><p>核心功能代码兼容 Mac，但还没实测。自动接入可能不适用，可以用手动方式传入。有问题欢迎提。</p></details>
+    <details><summary>会改动我的微信吗</summary><p>不会。全程只读，微信的数据一个字节都不会被改动。不发消息、不加好友、不代替你登录。</p></details>
+    <details><summary>数据会上传吗</summary><p>不会。这个项目对外的网络请求是零。但导出的文件里有真实聊天内容，请只留在自己电脑上，别外发、别传到网盘或代码仓库。</p></details>
+    <details><summary>能拿账单或已删消息吗</summary><p>不能。账单、零钱、银行卡不在手机本地；彻底删掉又没有缓存的消息也拿不到。</p></details>
   </div>
 </section>
 
@@ -300,20 +310,13 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
 
 <script>
 (function(){
-  var opts=[].slice.call(document.querySelectorAll('.opt'));
-  var days=document.getElementById('days'), cmd=document.getElementById('cmd'), copy=document.getElementById('copy');
-  function build(){
-    var a=['all','--days',days.value||'30'];
-    opts.forEach(function(o){if(o.checked&&o.dataset.arg)a.push(o.dataset.arg)});
-    cmd.textContent='python scripts/wx_reader.py '+a.join(' ');
-  }
-  opts.concat([days]).forEach(function(e){e.addEventListener('change',build);e.addEventListener('input',build)});
-  build();
-  copy.addEventListener('click',function(){
-    var t=cmd.textContent;
+  var dep=document.getElementById('copy-dep');
+  if(!dep)return;
+  dep.addEventListener('click',function(){
+    var t=dep.previousElementSibling.textContent;
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,fb)}else{fb()}
-    function ok(){copy.textContent='已复制';setTimeout(function(){copy.textContent='复制命令'},1500)}
-    function fb(){copy.textContent='请手动复制';setTimeout(function(){copy.textContent='复制命令'},1500)}
+    function ok(){dep.textContent='已复制';setTimeout(function(){dep.textContent='复制命令'},1500)}
+    function fb(){dep.textContent='请手动复制';setTimeout(function(){dep.textContent='复制命令'},1500)}
   });
 })();
 </script>

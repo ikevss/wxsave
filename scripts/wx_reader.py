@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wx_reader v2.0 — 微信 4.x 本地数据只读读取 CLI
+"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI
 
 常用：
   python scripts/wx_reader.py doctor
@@ -488,7 +488,7 @@ def _common(p, workdir_default):
 
 def build_parser():
     wd = os.environ.get("WXSAVE_WORKDIR") or os.environ.get("WECHAT_READER_WORKDIR") or L.default_workdir()
-    ap = argparse.ArgumentParser(prog="wx_reader", description="微信 4.x 本地数据只读读取 CLI (v2.0)")
+    ap = argparse.ArgumentParser(prog="wx_reader", description="微信 4.x 本地数据只读读取 CLI (v2.2)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("version", help="查看版本 / 检查 GitHub 更新")

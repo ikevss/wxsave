@@ -18,7 +18,7 @@
 13. **朋友圈时间不在表字段里**：`SnsTimeLine.content` 是 XML，`createTime` 在 `<createTime>...` 里（Unix 秒）；`<contentDesc>` 是文字；`<media` 出现次数可当图片数。
 14. **收藏 content** 是 XML；`<title>`/`<desc>` 不一定有，退化为 `<desc>` 或原文前 120 字。
 15. **好友申请字段**：`user_name_, timestamp_, content_, is_sender_, remark_, label_ids_, scene_`——漏 `content_` 会列错位（踩过）。
-16. **funds 表无时间列**：`transferTable`（3 条）、`redEnvelopeTable`（2 条）只能给全量，不能按时间筛。
+16. **funds 表无时间列**：`transferTable`、`redEnvelopeTable` 只能导全量，不能按时间筛。
 17. **语音在 media_0.db 和 media_1.db 两个库**（不是只在一个）——只查 media_0 会误报“近 1 月 0 条”。
 18. **语音是 SILK_V3**（头 `\x02#!SILK_V3`）——不是普通音频；用 `vendor/silk_v3_decoder.exe <in> <out.pcm> -Fs_API 24000` 解码后封 24kHz 16bit mono WAV 可播放。仅解码，**不做文字识别**。
 19. **朋友圈是“刷到才缓存”**：不是全量；未缓存的人需要先在微信点开其朋友圈加载，再刷新导出。
@@ -26,8 +26,8 @@
 21. **客户端是自绘界面**：无法用 UI 自动化写标签（无控件可定位，盲点十几轮全失败）——**不要承诺自动写标签**，只给建议清单手动打。
 
 ## 口径（详见 boundaries.md）
-22. 全库 23,262 记录 ≠ 好友。**真实好友约 486**（个人号 且 有私聊会话 或 有备注），不要再把 2 万+ 当好友数。
-23. `flag=3` 的 969 是公众号；登录账号本人（昵称）不是好友，按 `account_id == username` 判定。
+22. 全库记录 ≠ 好友。**真实好友按「个人号 且 有私聊会话 或 有备注」计算**，不要把 contact 总记录数当好友数。
+23. `flag=3` 的记录是公众号；登录账号本人不是好友，按 `account_id == username` 判定。
 24. 数据实时性：每次用前重跑 `all`（或 detect 看最近活跃时间），不要依赖上一次的导出结果。
 25. 运行 `all` 前确认客户端在运行（进程名 Weixin.exe；旧版是 WeChat.exe）。
 
