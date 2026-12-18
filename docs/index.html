@@ -140,7 +140,7 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
     <h1>让 AI 助手，<br>更懂你的微信</h1>
     <p class="lead">wxsave 把你微信里的联系人、消息、朋友圈、收藏，整理成随手能看的文件：能备份、能搜索、能给 AI 助手当上下文。全程只读，不上传，不改动你的微信。</p>
     <div class="btns">
-      <a class="btn" href="https://github.com/ikevss/wxsave">开始使用 →</a>
+      <a class="btn" href="#start">三步开始用 →</a>
       <a class="btn sec" href="#how">看它怎么工作</a>
     </div>
 
@@ -242,35 +242,30 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
   </div>
 </section>
 
-<section class="wrap">
+<section class="wrap" id="start">
   <div class="sec-head">
     <span class="tag">上手</span>
     <h2>三步开始用</h2>
-    <p>前两步是准备，做一次就行。之后每次都对 AI 助手说一句话。</p>
+    <p>你只需要会一件事：对 AI 助手说话。装环境、找文件、跑命令，都是它的事。</p>
   </div>
-  <div class="builder">
-    <h3>第 1 步 · 装运行环境</h3>
-    <p style="color:var(--muted)">电脑上要有 Python（3.10 以上）。装好后复制这条命令运行一次：</p>
-    <div class="cmd"><code>python -m pip install pycryptodome zstandard</code></div>
-    <button class="copy" id="copy-dep" type="button">复制命令</button>
-    <p style="color:var(--muted);font-size:13px;margin-top:10px">不会装 Python？把下面的话发给你的 AI 助手，它会带你装好。</p>
+  <div class="grid3">
+    <div class="card"><div class="ic">1</div><h3>打开你的 AI 助手</h3><p>电脑上装着哪个就用哪个：Claude Code、WorkBuddy、Cursor 都行，完整名单在下面。</p></div>
+    <div class="card"><div class="ic">2</div><h3>把这句话发给它</h3><p>「帮我安装 GitHub 上的 wxsave 技能：github.com/ikevss/wxsave」。助手会自己下载并装好。</p></div>
+    <div class="card"><div class="ic">3</div><h3>说出你的需求</h3><p>「导出我最近 30 天的聊天记录」。说完等结果就行，产物是普通文件，双击就能看。</p></div>
   </div>
-  <div class="builder" style="margin-top:20px">
-    <h3>第 2 步 · 把技能装进你的 AI 助手</h3>
-    <p style="color:var(--muted)">从 GitHub 下载本项目，把 <code>SKILL.md</code> 放进助手的技能目录（项目里有说明）。装好后助手就能听懂下面这些话。</p>
-  </div>
-  <div class="builder" style="margin-top:20px">
-    <h3>第 3 步 · 对助手说一句话</h3>
-    <p style="color:var(--muted)">提示词直接抄，改成你想要的就行：</p>
+  <div class="builder" style="margin-top:28px">
+    <h3>装好后可以这样说（直接抄）</h3>
     <ul class="pts">
-      <li>「导出我最近 30 天的聊天记录」</li>
       <li>「最近谁和我聊得最多？给个排行」</li>
       <li>「把我和张三的聊天整理成一份文档」</li>
       <li>「扫扫我的聊天里存没存过银行卡号」</li>
       <li>「看看我最近的聊天看板」</li>
     </ul>
-    <p style="color:var(--muted);font-size:13px;margin-top:10px">跑完你会得到一组普通文件（表格、网页看板、按人归档），都在你指定的文件夹里。</p>
   </div>
+  <details style="margin-top:24px;color:var(--muted);font-size:14px">
+    <summary style="cursor:pointer;color:var(--blue);font-weight:600">想自己动手装？（给懂技术的人）</summary>
+    <p style="margin-top:12px">电脑要有 Python 3.10+，装依赖 <code>python -m pip install pycryptodome zstandard</code>，从 GitHub 下载本项目，把 <code>SKILL.md</code> 放进助手的技能目录，或直接跑 <code>python scripts/wx_reader.py doctor</code> 自检。详见仓库 README。</p>
+  </details>
 </section>
 
 <section class="wrap" id="edge">
@@ -308,17 +303,5 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
   </div>
 </footer>
 
-<script>
-(function(){
-  var dep=document.getElementById('copy-dep');
-  if(!dep)return;
-  dep.addEventListener('click',function(){
-    var t=dep.previousElementSibling.textContent;
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,fb)}else{fb()}
-    function ok(){dep.textContent='已复制';setTimeout(function(){dep.textContent='复制命令'},1500)}
-    function fb(){dep.textContent='请手动复制';setTimeout(function(){dep.textContent='复制命令'},1500)}
-  });
-})();
-</script>
 </body>
 </html>
