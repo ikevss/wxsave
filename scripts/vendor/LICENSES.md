@@ -5,7 +5,7 @@
 1. `wcdb_key_tool_windows.py`
    - 来源：https://github.com/TANGandXUE/wcdb-key-tool
    - 许可：MIT（Copyright 2025 CloudDreamAI / TANGandXUE）
-   - 用途：只读扫描 Weixin.exe 内存的 Config.Cipher 拿数据库密钥 + SQLCipher 4 解密实现参考。
+   - 用途：只读探测运行中的客户端获取本地库凭据 + SQLCipher 4 读取实现参考。
 
 2. `silk_v3_decoder.exe`
    - 来源：https://github.com/kn007/silk-v3-decoder （windows/ 目录预编译）

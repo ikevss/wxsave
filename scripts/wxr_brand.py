@@ -14,8 +14,8 @@ NAME = "wxsave"
 VERSION = "2.1.0"
 LICENSE = "CC BY-NC-SA 4.0"
 AUTHOR = "wxsave contributors"
-# 发布时替换成真实仓库地址；也支持环境变量覆盖
-REPO_URL = os.environ.get("WECHAT_READER_REPO", "https://github.com/ikevss/wxsave")
+# 发布时替换成真实仓库地址；也支持环境变量覆盖（新名 WXSAVE_REPO，旧名 WECHAT_READER_REPO 兼容一次）
+REPO_URL = os.environ.get("WXSAVE_REPO") or os.environ.get("WECHAT_READER_REPO") or "https://github.com/ikevss/wxsave"
 SKILL_MD = "SKILL.md"
 
 # 各产出 HTML 里统一显示的署名横幅（内联样式，不依赖外部 CSS）
@@ -43,7 +43,7 @@ def version_info() -> dict:
             "repo": REPO_URL, "latest": None, "update_available": None, "note": ""}
     info["note"] = (
         "用 --check-update 查 GitHub 最新版（只查 release，不传任何用户数据）；"
-        "仓库地址可用环境变量 WECHAT_READER_REPO 覆盖。"
+        "仓库地址可用环境变量 WXSAVE_REPO 覆盖。"
     )
     return info
 

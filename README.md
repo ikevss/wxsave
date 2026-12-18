@@ -33,7 +33,7 @@ python scripts/wx_reader.py doctor     # 自检：微信版本、支持度、账
 python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 ```
 
-`all` 一条命令走完七步：发现账号 → 提取密钥 → 解密+WAL → 导出 → 按会话归档 → 看板 → 隐私扫描。
+`all` 一条命令走完七步：发现账号 → 获取凭据 → 打开本地库+WAL → 导出 → 按会话归档 → 看板 → 隐私扫描。
 
 ## 真实界面
 
@@ -56,7 +56,7 @@ python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 | 朋友圈 | 按发布者、时间、内容、图片数 |
 | 收藏 / 文件 / 搜索 / 好友申请 / 头像更新 | 各自导出 CSV |
 | 语音 | 近一月约 100 条可解成 WAV（**不做语音识别**） |
-| 图片原图 | `.dat` V2/V0 解密成 jpg/png（账号级密钥从 MMKV 派生） |
+| 图片原图 | `.dat` V2/V0 导出为 jpg/png（账号级凭据从 MMKV 派生） |
 | 看板 | 单文件可交互 HTML：会话排行、时间线、搜索 |
 | 隐私扫描 | 手机号/邮箱/证件/卡号(Luhn)/密钥词，报告带遮罩 |
 
@@ -87,8 +87,8 @@ python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Wind
 
 ## 平台与版本
 
-- **Windows**：已实测（微信 4.2.0.53，30/30 库、2.2GB、WAL、导出、归档、看板、隐私、图片解密通过）。密钥来自只读扫内存 `Config.Cipher`，无需管理员、不重启微信。
-- **macOS**：路径探测、解密、导出、归档、看板代码兼容；**自动扫 key 未实测** → 用 `--keys-file` 或 `import-archive`。见 [references/platform_mac.md](references/platform_mac.md)。
+- **Windows**：已实测（微信 4.2.0.53，30/30 库、2.2GB、WAL、导出、归档、看板、隐私、图片原图导出通过）。凭据来自只读探测运行中的客户端（`Config.Cipher`），无需管理员、不重启微信。
+- **macOS**：路径探测、本地库读取、导出、归档、看板代码兼容；**自动获取凭据未实测** → 用 `--keys-file` 或 `import-archive`。见 [references/platform_mac.md](references/platform_mac.md)。
 - 版本：`doctor` 读微信版本给支持度；每库 HMAC 校验，结构一变立即报错。
 
 ## 明确做不到

@@ -487,7 +487,7 @@ def _common(p, workdir_default):
 
 
 def build_parser():
-    wd = os.environ.get("WECHAT_READER_WORKDIR") or L.default_workdir()
+    wd = os.environ.get("WXSAVE_WORKDIR") or os.environ.get("WECHAT_READER_WORKDIR") or L.default_workdir()
     ap = argparse.ArgumentParser(prog="wx_reader", description="微信 4.x 本地数据只读读取 CLI (v2.0)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

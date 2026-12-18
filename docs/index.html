@@ -175,12 +175,12 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
     <p>联系人、会话、消息、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像更新——连同归档和索引，一起落在你指定的目录。</p>
   </div>
   <div class="grid3">
-    <div class="card"><div class="ic">01</div><h3>只读扫描密钥</h3><p>从运行中的微信内存只读取密钥，30 个库全部验签通过。不退出、不重启微信。</p></div>
+    <div class="card"><div class="ic">01</div><h3>只读获取凭据</h3><p>从运行中的客户端只读探测本地库凭据，30 个库全部验签通过。不退出、不重启客户端。</p></div>
     <div class="card"><div class="ic">02</div><h3>WAL 回放</h3><p>新消息先落在 WAL 里。回放之后，连还没写进主库的内容也一起导出。</p></div>
-    <div class="card"><div class="ic">03</div><h3>按会话归档</h3><p>每个会话一份 MD + JSON，配三份索引。归档落盘后检索是秒级，不必再解密。</p></div>
+    <div class="card"><div class="ic">03</div><h3>按会话归档</h3><p>每个会话一份 MD + JSON，配三份索引。归档落盘后检索是秒级，不必再读库。</p></div>
     <div class="card"><div class="ic">04</div><h3>可交互看板</h3><p>单文件 HTML：会话排行、按日时间线、全文搜索。双击就开，不联网。</p></div>
     <div class="card"><div class="ic">05</div><h3>隐私扫描</h3><p>手机号、邮箱、证件号、卡号、密钥词。片段做遮罩，报告只留本机。</p></div>
-    <div class="card"><div class="ic">06</div><h3>图片原图</h3><p>账号级密钥从 MMKV 派生，V2 与 V0 的 .dat 解成 jpg / png，实测 8/8 验签。</p></div>
+    <div class="card"><div class="ic">06</div><h3>图片原图</h3><p>账号级凭据从 MMKV 派生，V2 与 V0 的 .dat 导出为 jpg / png，实测 8/8 验签。</p></div>
   </div>
 </section>
 
@@ -197,7 +197,7 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
       <h3>七道工序，每步都能单独跑</h3>
       <p>一条龙是 all，拆开是七个命令。哪一步出问题，就只重跑那一步。</p>
       <ul class="pts">
-        <li>发现账号 → 提取密钥 → 解密与 WAL</li>
+        <li>发现账号 → 获取凭据 → 打开本地库与 WAL</li>
         <li>导出十类 → 归档 → 看板 → 隐私扫描</li>
         <li>微信版本写进 summary，格式一变立刻报错</li>
       </ul>
@@ -236,7 +236,7 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
   </div>
   <div class="stats">
     <div class="stat"><div class="n">486</div><div class="l">真实好友</div></div>
-    <div class="stat"><div class="n">30</div><div class="l">解密的库</div></div>
+    <div class="stat"><div class="n">30</div><div class="l">全部打开的库</div></div>
     <div class="stat"><div class="n">46,741</div><div class="l">近 30 天消息</div></div>
     <div class="stat"><div class="n">107</div><div class="l">归档会话</div></div>
   </div>
@@ -272,9 +272,9 @@ footer .mark{font-weight:700;color:var(--ink);margin-right:auto}
   <div class="faq">
     <details open><summary>能自动写微信标签吗</summary><p>不能。微信 4.0 是自绘界面，没有可定位控件。只生成建议清单手动打；库里只有 23 个标签名，没有归属记录。</p></details>
     <details><summary>语音能转成文字吗</summary><p>不做。近一月约 100 条语音可解成 WAV 自己听。以后需要时引导下载一个小 ASR 模型本地跑。</p></details>
-    <details><summary>图片原图拿得到吗</summary><p>V2 与 V0 的 .dat 可解成 jpg / png，密钥从 MMKV 派生。wxgf 只落原样，视频原文件未做。</p></details>
+    <details><summary>图片原图拿得到吗</summary><p>V2 与 V0 的 .dat 可导出为 jpg / png，凭据从 MMKV 派生。wxgf 只落原样，视频原文件未做。</p></details>
     <details><summary>为什么好友是 486 不是 2 万</summary><p>全库含约 19,919 名群成员、969 个公众号、企微与系统号。真实好友按「个人号且有私聊或有备注」计算。</p></details>
-    <details><summary>macOS 能用吗</summary><p>路径探测、解密、导出、归档、看板代码兼容；自动扫密钥未实测。可用 --keys-file 或 import-archive。</p></details>
+    <details><summary>macOS 能用吗</summary><p>路径探测、本地库读取、导出、归档、看板代码兼容；自动获取凭据未实测。可用 --keys-file 或 import-archive。</p></details>
     <details><summary>会改微信数据吗</summary><p>不会。全程只读源库，密钥只落本机 ~/.wxsave。不发消息、不加好友、不登录微信。</p></details>
     <details><summary>数据会上传吗</summary><p>不会。项目对你的数据零网络请求。但产物含真实聊天原文，请只留本机，不要外发或提交 git。</p></details>
     <details><summary>能拿账单或已删消息吗</summary><p>不能。账单、零钱、银行卡不在本地库；已彻底删除且无缓存的消息也拿不到。</p></details>
