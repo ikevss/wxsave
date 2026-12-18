@@ -540,7 +540,7 @@ def export_contacts(dec_dir: str, out_dir: str, account_id: str):
         kind = kind_of(u)
         has_remark = bool((r["remark"] or "").strip())
         in_session = u in sess
-        is_friend = kind == "个人" and (in_session or has_remark)  # 校准口径(2026-12-18): 约 486 人
+        is_friend = kind == "个人" and (in_session or has_remark)  # 口径: 个人号 且 (有私聊会话 或 有备注)
         is_self = (u == account_id)
         if is_friend and not is_self:
             n_friend += 1
@@ -883,7 +883,7 @@ def write_report(out_dir: str, s: dict):
 <div class="cards">{card_html}</div>
 <div class="sec">导出文件</div><ul>{fl}</ul>
 {banner}
-<div class="note">只读导出，未修改微信原始数据。好友口径：个人号且(有私聊会话或有备注)，2026-12-18 校准约 486。仅本机保存。</div>
+<div class="note">只读导出，未修改微信原始数据。好友口径：个人号且(有私聊会话或有备注)。仅本机保存。</div>
 </div></body></html>"""
     open(os.path.join(out_dir, "report.html"), "w", encoding="utf-8").write(doc)
 
@@ -907,27 +907,28 @@ def decode_voice_latest(dec_dir: str, out_dir: str, limit: int = 5,
             continue
         con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         try:
-            q = "SELECT create_time, local_id, voice_data FROM VoiceInfo"
+            # local_id 按会话独立编号，文件名必须带会话/时间，否则不同会话互覆
+            q = "SELECT create_time, chat_name_id, local_id, voice_data FROM VoiceInfo"
             args = []
             if start is not None and end is not None:
                 q += " WHERE create_time>=? AND create_time<=?"
                 args = [start, end]
             q += " ORDER BY create_time DESC LIMIT ?"
             args.append(max(1, limit))
-            for ct, lid, vd in con.execute(q, args):
-                items.append((ct, lid, bytes(vd) if vd else b""))
+            for ct, cid, lid, vd in con.execute(q, args):
+                items.append((ct, cid, lid, bytes(vd) if vd else b""))
         finally:
             con.close()
     items.sort(key=lambda x: -x[0])
     items = items[:limit]
     ensure_dir(out_dir)
     outputs = []
-    for ct, lid, vd in items:
+    for ct, cid, lid, vd in items:
         if not vd:
             continue
-        silk_path = os.path.join(out_dir, f"voice_{lid}.silk")
-        pcm_path = os.path.join(out_dir, f"voice_{lid}.pcm")
-        wav_path = os.path.join(out_dir, f"voice_{lid}.wav")
+        silk_path = os.path.join(out_dir, f"voice_{cid}_{ct}.silk")
+        pcm_path = os.path.join(out_dir, f"voice_{cid}_{ct}.pcm")
+        wav_path = os.path.join(out_dir, f"voice_{cid}_{ct}.wav")
         open(silk_path, "wb").write(vd)
         subprocess.run([exe, silk_path, pcm_path, "-Fs_API", "24000"], capture_output=True)
         if not os.path.exists(pcm_path):
@@ -941,9 +942,10 @@ def decode_voice_latest(dec_dir: str, out_dir: str, limit: int = 5,
         w.close()
         try:
             os.remove(pcm_path)
+            os.remove(silk_path)
         except Exception:
             pass
-        outputs.append([wav_path, fmt_ts(ct), lid, len(vd)])
+        outputs.append([wav_path, fmt_ts(ct), cid, lid, len(vd)])
     _write_csv(os.path.join(out_dir, "voice_wav_list.csv"),
-               ["WAV文件", "时间", "local_id", "silk字节"], outputs)
+               ["WAV文件", "时间", "会话ID", "local_id", "silk字节"], outputs)
     return outputs

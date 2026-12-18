@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI
+"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI（wxsave v2.2.1）
 
 常用：
   python scripts/wx_reader.py doctor
@@ -215,7 +215,7 @@ def cmd_voice_wav(args):
     res = L.decode_voice_latest(dec_dir, out, args.limit)
     print(f"解出 {len(res)} 条 WAV → {out}")
     for r in res[:10]:
-        print("  ", r[1], os.path.basename(r[0]), f"{r[3]:,}B")
+        print("  ", r[1], os.path.basename(r[0]), f"{r[4]:,}B")
     print("说明：仅解码为音频，不做语音识别。")
 
 

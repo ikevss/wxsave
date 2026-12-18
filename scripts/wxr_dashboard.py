@@ -85,6 +85,13 @@ renderList(''); renderFeed();
 </script>__BRAND__</body></html>"""
 
 
+def _js_payload(obj) -> str:
+    """JSON 转 <script> 内嵌安全负载：< 转义防 </script> 截断，行分隔符转义防 JS 断行。"""
+    s = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    return (s.replace("<", "\\u003c").replace("\u2028", "\\u2028")
+             .replace("\u2029", "\\u2029"))
+
+
 def build_dashboard(archive_dir: str, out_html: str, top: int = 60):
     """读归档目录 -> 写单文件看板 HTML。返回统计 dict。"""
     with open(os.path.join(archive_dir, "_summary.json"), encoding="utf-8") as fh:
@@ -105,9 +112,11 @@ def build_dashboard(archive_dir: str, out_html: str, top: int = 60):
                           "messages": msgs})
     info = {"range": summ.get("range", {}).get("start", "")[:10] + " ~ " + summ.get("range", {}).get("end", "")[:10],
             "conversations": summ.get("conversation_count", len(out_convs)), "messages": summ.get("total_messages", total)}
-    html = TEMPLATE.replace("__DATA__", json.dumps(out_convs, ensure_ascii=False, separators=(",", ":")))
-    html = html.replace("__INFO__", json.dumps(info, ensure_ascii=False))
-    html = html.replace("__BRAND__", BR.banner())
+    # 分段拼接：用户数据不经过 replace 占位符，避免消息文本撞占位符或 </script> 截断
+    head, rest = TEMPLATE.split("__DATA__", 1)
+    mid, rest2 = rest.split("__INFO__", 1)
+    t1, t2 = rest2.split("__BRAND__", 1)
+    html = head + _js_payload(out_convs) + mid + _js_payload(info) + t1 + BR.banner() + t2
     os.makedirs(os.path.dirname(os.path.abspath(out_html)), exist_ok=True)
     with open(out_html, "w", encoding="utf-8") as fh:
         fh.write(html)
