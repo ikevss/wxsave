@@ -1,15 +1,20 @@
-# wxsave
+# wxsave — 微信数据的储存与记忆
 
-一条命令，把你微信里的联系人、消息、朋友圈、收藏，整理成随手能看的文件：能备份、能搜索、能给 AI 助手当上下文。**全程只读、不上传、不改动你的微信。**
+微信聊天记录锁在手机里，换机即丢、想找翻不动、AI 助手也读不到。wxsave 做两件事：
 
-> 许可 **CC BY-NC-SA 4.0**：转载必须署名，禁止商用，衍生作品同许可。详见 [LICENSE](LICENSE)。
+- **储存**：一条命令，把联系人、消息、朋友圈、收藏按会话存进你自己的电脑，长期保存、随时回找；
+- **记忆**：整理成 AI 助手能读的文件，让 Claude Code、WorkBuddy 等助手带着你的沟通上下文工作——总结、检索、提醒。
+
+**只读、不上传、不改动你的微信。**
+
+> 许可 **wxsave License**（Apache-2.0 + 附加条款）：个人与企业**内部使用免费**；转载保留署名；对外托管服务或嵌入商业产品需授权。详见 [LICENSE](LICENSE)。
 
 ![产品效果示意](docs/assets/product-hero.png)
 <p align="center">产品效果示意图（AI 生成）。下方为真实界面的脱敏截图。</p>
 
 ## 品牌与版本
 
-- 当前版本 **v2.2.2** · 许可 **CC BY-NC-SA 4.0** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.3.0** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -129,9 +134,13 @@ python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Wind
 
 ## 许可
 
-**CC BY-NC-SA 4.0**：转载/分享必须署名原作者与来源；禁止任何商业使用（售卖、SaaS、收费课程/咨询、嵌入商业产品）；衍生作品同许可。详见 [LICENSE](LICENSE)。
+**wxsave License = Apache-2.0 + 附加条款**：
 
-`scripts/vendor/` 内第三方工具各自许可见 [scripts/vendor/LICENSES.md](scripts/vendor/LICENSES.md)，不因本项目许可而改变。
+- **免费**：个人使用、企业/组织/团队内部使用（自建、内部工具、给自己的 AI 助手接入）
+- **需授权**：把 wxsave 做成对外托管服务/在线平台，或嵌入对外销售的商业产品（官网仓库联系作者）
+- **必须做**：转载/分发保留协议全文与仓库链接；基于 wxsave 构建的产品注明「基于 wxsave 构建」；产出 HTML 的署名横幅不得删除
+
+详见 [LICENSE](LICENSE)。`scripts/vendor/` 内第三方工具各自许可见 [scripts/vendor/LICENSES.md](scripts/vendor/LICENSES.md)，不因本协议改变。
 
 ## 致谢
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI（wxsave v2.2.2）
+"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI（wxsave v2.3.0）
 
 常用：
   python scripts/wx_reader.py doctor

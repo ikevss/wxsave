@@ -11,8 +11,8 @@ import os
 import sys
 
 NAME = "wxsave"
-VERSION = "2.2.2"
-LICENSE = "CC BY-NC-SA 4.0"
+VERSION = "2.3.0"
+LICENSE = "wxsave License (Apache-2.0)"
 AUTHOR = "wxsave contributors"
 # 发布时替换成真实仓库地址；也支持环境变量覆盖（新名 WXSAVE_REPO，旧名 WECHAT_READER_REPO 兼容一次）
 REPO_URL = os.environ.get("WXSAVE_REPO") or os.environ.get("WECHAT_READER_REPO") or "https://github.com/ikevss/wxsave"
@@ -24,7 +24,7 @@ BANNER_HTML = (
     'border-left:4px solid #2563eb;color:#475569;font-size:12px;line-height:1.8">'
     '<b style="color:#1e293b">wxsave</b> v{version} · 由 '
     '<a href="{repo}" style="color:#2563eb;text-decoration:none">{repo}</a> 发布 · '
-    '许可 {license}（署名 · 禁止商用 · 相同方式共享）· '
+    '许可 wxsave License（Apache-2.0 + 附加条款：保留署名 · 外部托管/商用需授权）· '
     '本页由该 Skill 自动生成，数据仅存本机。</div>'
 )
 
