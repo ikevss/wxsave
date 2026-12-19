@@ -512,7 +512,8 @@ def build_parser():
 
     p = sub.add_parser("keys", help="获取本地库凭据")
     _common(p, wd)
-    p.add_argument("--out", default=None, help="凭据输出文件路径（此命令中 --out 是 .json 文件路径，不是目录）")
+    # _common 已注册 --out；这里只改写该命令下的帮助说明，不重复注册
+    p._option_string_actions["--out"].help = "凭据输出文件路径（keys 命令中为 .json 文件路径，不是目录）"
     p.set_defaults(fn=cmd_keys)
 
     p = sub.add_parser("decrypt", help="打开本地库到明文数据目录")
