@@ -73,6 +73,12 @@ def norm_rel(p: str) -> str:
     return p.replace("\\", "/")
 
 
+def ro_conn(path: str):
+    """只读打开 sqlite；路径做 URI 转义（含 # ? 空格等特殊字符也安全）。"""
+    from urllib.parse import quote
+    return sqlite3.connect("file:" + quote(path.replace("\\", "/"), safe="/") + "?mode=ro", uri=True)
+
+
 # ================================================================ 发现账号 / 数据目录
 
 def _candidate_patterns():
@@ -268,17 +274,20 @@ def replay_wal(db_storage: str, dec_dir: str, keys: dict):
                 magic, ver, psz, ckpt = struct.unpack(">4I", hdr[:16])
                 hs1, hs2 = struct.unpack(">II", hdr[16:24])
                 if psz != PAGE_SZ:
-                    psz = PAGE_SZ
-                while True:
-                    fh = f.read(24)
-                    if len(fh) < 24:
-                        break
-                    pgno, dbsize, s1, s2, c1, c2 = struct.unpack(">6I", fh)
-                    data = f.read(psz)
-                    if len(data) < psz:
-                        break
-                    if pgno >= 1 and s1 == hs1 and s2 == hs2:
-                        pages[pgno] = data
+                    # 页大小非 4096：帧布局不同，强行解析会错位，宁可不回放
+                    print(f"  [WAL] {rel}: 页大小 {psz} != {PAGE_SZ}，跳过回放（主库内容不受影响）")
+                    pages = {}
+                else:
+                    while True:
+                        fh = f.read(24)
+                        if len(fh) < 24:
+                            break
+                        pgno, dbsize, s1, s2, c1, c2 = struct.unpack(">6I", fh)
+                        data = f.read(psz)
+                        if len(data) < psz:
+                            break
+                        if pgno >= 1 and s1 == hs1 and s2 == hs2:
+                            pages[pgno] = data
         except Exception:
             continue
         if not pages:
@@ -367,7 +376,7 @@ def extract_keys_windows(db_storage: str, keys_path: str) -> dict:
     tail = "\n".join(out.strip().splitlines()[-12:])
     print(tail)
     if not os.path.exists(keys_path):
-        raise SystemExit("密钥提取失败：未产出 keys 文件。微信需处于登录/运行状态，详见上方输出。")
+        raise SystemExit("未能获取本地库凭据：客户端需处于登录/运行状态，详见上方输出。")
     keys = load_keys_file(keys_path)
     _save_keys_normalized(keys, keys_path)
     return keys
@@ -437,8 +446,6 @@ def _macos_raw_key_candidates():
                     for m in re.finditer(rb"x'([0-9a-fA-F]{64,96})'", data):
                         s = m.group(1).decode()
                         out_hex.add(s[:64])
-                        if len(s) >= 96:
-                            out_hex.add(s[:64])
                 offset += n
         addr.value += region_size
     return list(out_hex)
@@ -446,7 +453,7 @@ def _macos_raw_key_candidates():
 
 def extract_keys_macos(db_storage: str, keys_path: str) -> dict:
     """macOS: 内存扫描（未实测；4.1+ 可能扫不到），按 HMAC 匹配到各 db。"""
-    print("[macOS] 尝试内存扫描提取密钥（未实测，4.1+ 版本可能失败）...")
+    print("[macOS] 尝试自动获取本地库凭据（未实测，4.1+ 版本可能失败）...")
     hexes = _macos_raw_key_candidates()
     print(f"  候选密钥: {len(hexes)}")
     keys = match_hex_keys_to_dbs(db_storage, hexes) if hexes else {}
@@ -486,7 +493,7 @@ def kind_of(u: str) -> str:
 def load_contacts(dec_dir: str):
     """读 contact.db -> {username: record}"""
     p = os.path.join(dec_dir, "contact", "contact.db")
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     out = {}
     for row in con.execute(
         "SELECT username, nick_name, remark, alias, local_type, flag, delete_flag, verify_flag, description "
@@ -516,17 +523,25 @@ def conv_name(contacts: dict, u: str) -> str:
 
 def _read_session_usernames(dec_dir: str):
     p = os.path.join(dec_dir, "session", "session.db")
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     us = [r[0] for r in con.execute("SELECT username FROM SessionTable")]
     con.close()
     return us
+
+
+def _csv_safe(v):
+    """防公式注入：Excel/WPS 会把 = + - @ 开头的单元格当公式执行。"""
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + v
+    return v
 
 
 def _write_csv(path: str, header, rows):
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(header)
-        w.writerows(rows)
+        for r in rows:
+            w.writerow([_csv_safe(c) for c in r])
 
 
 # ================================================================ 导出：联系人
@@ -568,7 +583,7 @@ def export_contacts(dec_dir: str, out_dir: str, account_id: str):
 
 def export_sessions(dec_dir: str, out_dir: str, contacts: dict, start: int, end: int):
     p = os.path.join(dec_dir, "session", "session.db")
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     rows = con.execute(
         "SELECT username, unread_count, summary, last_timestamp, last_sender_display_name "
         "FROM SessionTable WHERE last_timestamp>=? AND last_timestamp<=? ORDER BY last_timestamp DESC",
@@ -617,7 +632,7 @@ def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end:
         if "fts" in base or "resource" in base:
             continue
         try:
-            con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            con = ro_conn(p)
             tabs = [r[0] for r in con.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg_%'")]
         except Exception:
@@ -656,7 +671,7 @@ def export_moments(dec_dir: str, out_dir: str, contacts: dict, start: int, end: 
     p = os.path.join(dec_dir, "sns", "sns.db")
     if not os.path.exists(p):
         return 0
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     n = 0
     rows = []
     for (content,) in con.execute("SELECT content FROM SnsTimeLine"):
@@ -686,7 +701,7 @@ def export_favorites(dec_dir: str, out_dir: str, contacts: dict, start: int, end
     p = os.path.join(dec_dir, "favorite", "favorite.db")
     if not os.path.exists(p):
         return 0
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     rows = []
     for ut, typ, content, frm in con.execute(
         "SELECT update_time, type, content, fromusr FROM fav_db_item WHERE update_time>=? AND update_time<=? ORDER BY update_time DESC",
@@ -710,7 +725,7 @@ def export_files(dec_dir: str, out_dir: str, start: int, end: int):
     p = os.path.join(dec_dir, "hardlink", "hardlink.db")
     if not os.path.exists(p):
         return {}
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     out = []
     for fn, sz, mt in con.execute(
         "SELECT file_name, file_size, modify_time FROM file_hardlink_info_v4 WHERE modify_time>=? AND modify_time<=? ORDER BY modify_time DESC",
@@ -736,7 +751,7 @@ def export_voice(dec_dir: str, out_dir: str, contacts: dict, start: int, end: in
         if not os.path.exists(p):
             continue
         try:
-            con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            con = ro_conn(p)
             id2name = {}
             try:
                 for rowid, un in con.execute("SELECT rowid, user_name FROM Name2Id"):
@@ -762,7 +777,7 @@ def export_search(dec_dir: str, out_dir: str, start: int, end: int):
     p = os.path.join(dec_dir, "general", "general.db")
     if not os.path.exists(p):
         return 0
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     rows = [[fmt_ts(ct), kw] for kw, ct in con.execute(
         "SELECT keyword, create_time FROM websearch_record WHERE create_time>=? AND create_time<=? ORDER BY create_time DESC",
         (start, end))]
@@ -775,7 +790,7 @@ def export_friend_requests(dec_dir: str, out_dir: str, start: int, end: int):
     p = os.path.join(dec_dir, "general", "general.db")
     if not os.path.exists(p):
         return 0
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     rows = []
     for u, ct, content, is_sender, remark, labels in con.execute(
         "SELECT user_name_, timestamp_, content_, is_sender_, remark_, label_ids_ FROM FMessageTable WHERE timestamp_>=? AND timestamp_<=? ORDER BY timestamp_ DESC",
@@ -793,7 +808,7 @@ def export_heads(dec_dir: str, out_dir: str, contacts: dict, start: int, end: in
     p = os.path.join(dec_dir, "head_image", "head_image.db")
     if not os.path.exists(p) or not os.path.exists(os.path.join(dec_dir, "contact", "contact.db")):
         return 0
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    con = ro_conn(p)
     rows = []
     for u, md5, ln, ut in con.execute(
         "SELECT username, md5, length(image_buffer), update_time FROM head_image WHERE update_time>=? AND update_time<=? ORDER BY update_time DESC",
@@ -831,7 +846,7 @@ def export_all(dec_dir: str, out_dir: str, start: int, end: int, account_id: str
     summary["counts"]["heads"] = export_heads(dec_dir, out_dir, contacts, start, end)
 
     try:
-        g = sqlite3.connect(f"file:{os.path.join(dec_dir, 'general', 'general.db')}?mode=ro", uri=True)
+        g = ro_conn(os.path.join(dec_dir, 'general', 'general.db'))
         summary["counts"]["transfers_total"] = g.execute("SELECT count(*) FROM transferTable").fetchone()[0]
         summary["counts"]["red_envelopes_total"] = g.execute("SELECT count(*) FROM redEnvelopeTable").fetchone()[0]
         g.close()
@@ -905,7 +920,7 @@ def decode_voice_latest(dec_dir: str, out_dir: str, limit: int = 5,
         p = os.path.join(dec_dir, "message", dbn)
         if not os.path.exists(p):
             continue
-        con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        con = ro_conn(p)
         try:
             # local_id 按会话独立编号，文件名必须带会话/时间，否则不同会话互覆
             q = "SELECT create_time, chat_name_id, local_id, voice_data FROM VoiceInfo"

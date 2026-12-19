@@ -43,7 +43,7 @@ def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int):
         if "fts" in base or "resource" in base:
             continue
         try:
-            con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            con = L.ro_conn(p)
             tabs = [r[0] for r in con.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg_%'")]
         except Exception:
@@ -81,9 +81,11 @@ def build_archive(dec_dir: str, out_dir: str, account_id: str, start: int, end: 
     contacts = L.load_contacts(dec_dir)
     conv = collect_conversations(dec_dir, contacts, start, end)
     arch_root = os.path.join(out_dir, "archive", account_id or "default")
-    if os.path.isdir(arch_root):
-        shutil.rmtree(arch_root)
-    chat_dir = os.path.join(arch_root, "有聊天记录")
+    # 先写临时目录，成功后原子换名；中途失败不丢旧归档
+    base = arch_root + ".tmp"
+    if os.path.isdir(base):
+        shutil.rmtree(base)
+    chat_dir = os.path.join(base, "有聊天记录")
     os.makedirs(chat_dir, exist_ok=True)
 
     summary_items = []
@@ -147,24 +149,28 @@ def build_archive(dec_dir: str, out_dir: str, account_id: str, start: int, end: 
         summary_items.append({
             "id": u, "name": name, "kind": kind, "message_count": len(rows),
             "start": _iso(rows[0][0]), "end": _iso(rows[-1][0]),
-            "md": os.path.relpath(md_path, arch_root).replace("\\", "/"),
-            "json": os.path.relpath(js_path, arch_root).replace("\\", "/"),
+            "md": os.path.relpath(md_path, base).replace("\\", "/"),
+            "json": os.path.relpath(js_path, base).replace("\\", "/"),
         })
 
     summary_items.sort(key=lambda x: -x["message_count"])
     now = L.now_str()
-    with open(os.path.join(arch_root, "_summary.json"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(base, "_summary.json"), "w", encoding="utf-8") as fh:
         json.dump({"generated_at": now, "account": account_id,
                    "range": {"start": L.fmt_ts(start), "end": L.fmt_ts(end)},
                    "conversation_count": len(summary_items),
                    "total_messages": total_msgs,
                    "conversations": summary_items}, fh, ensure_ascii=False, indent=1)
     items = [{"id": u, "name": L.display_of(contacts, u), "kind": L.kind_of(u)} for u in contacts]
-    with open(os.path.join(arch_root, "_classification.json"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(base, "_classification.json"), "w", encoding="utf-8") as fh:
         json.dump({"generated_at": now, "total": len(items), "items": items}, fh, ensure_ascii=False)
-    with open(os.path.join(arch_root, "_account_info.json"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(base, "_account_info.json"), "w", encoding="utf-8") as fh:
         json.dump({"wxid": account_id, "last_export_at": now,
                    "conversation_count": len(summary_items),
                    "total_messages": total_msgs}, fh, ensure_ascii=False, indent=1)
+    # 全部写完才换名：中途失败旧归档完好
+    if os.path.isdir(arch_root):
+        shutil.rmtree(arch_root)
+    os.rename(base, arch_root)
     return {"archive_root": arch_root, "conversation_count": len(summary_items),
             "total_messages": total_msgs}

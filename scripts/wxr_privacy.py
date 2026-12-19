@@ -55,7 +55,12 @@ def _snippet(text: str, m, cat: str) -> str:
     if cat == "密钥/验证码类":
         a = max(0, m.start() - 16)
         b = min(len(text), m.end() + 24)
-        return ("…" + text[a:b].replace("\n", " ") + "…")[:120]
+        win = text[a:b].replace("\n", " ")
+        # 关键词后面的连续长串可能是密码/令牌本体，打码后再展示
+        tail = text[m.end():b].replace("\n", " ")
+        tail_masked = re.sub(r"\S{6,}", "******", tail)
+        win = text[a:m.end()].replace("\n", " ") + tail_masked
+        return ("…" + win + "…")[:120]
     masked = _mask(cat, s)
     a = max(0, m.start() - 12)
     ctx = text[a:m.start()].replace("\n", " ")

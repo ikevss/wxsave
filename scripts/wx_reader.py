@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI（wxsave v2.2.1）
+"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI（wxsave v2.2.2）
 
 常用：
   python scripts/wx_reader.py doctor
@@ -36,11 +36,12 @@ def _print_header(title):
 
 def parse_range(days: int, since: str | None, until: str | None):
     now = datetime.datetime.now()
-    st = datetime.datetime.strptime(since, "%Y-%m-%d") if since else now - datetime.timedelta(days=days)
-    if until:
-        en = datetime.datetime.strptime(until, "%Y-%m-%d") + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
-    else:
-        en = now
+    try:
+        st = datetime.datetime.strptime(since, "%Y-%m-%d") if since else now - datetime.timedelta(days=days)
+        en = (datetime.datetime.strptime(until, "%Y-%m-%d") + datetime.timedelta(days=1)
+              - datetime.timedelta(seconds=1)) if until else now
+    except ValueError:
+        raise SystemExit("--since/--until 日期格式应为 YYYY-MM-DD，例如 2026-12-01")
     return int(st.timestamp()), int(en.timestamp())
 
 
@@ -148,17 +149,17 @@ def cmd_keys(args):
     db, acct = _resolve_db(args)
     w = _workdir(args)
     keys_path = os.path.abspath(os.path.expanduser(args.out)) if args.out else os.path.join(w, "keys.json")
-    _print_header("提取密钥")
+    _print_header("获取本地库凭据")
     print("db_storage:", db)
     print("输出:", keys_path)
     L.ensure_dir(os.path.dirname(os.path.abspath(keys_path)))
     if getattr(args, "keys_file", None):
         keys = L.load_keys_file(args.keys_file, db)
         L._save_keys_normalized(keys, keys_path)
-        print(f"已导入外部密钥 {len(keys)} 个 → {keys_path}")
+        print(f"已导入外部凭据 {len(keys)} 个 → {keys_path}")
         return
     keys = L.extract_keys(db, keys_path)
-    print(f"完成：{len(keys)} 个库密钥（当前账号 {acct or '自动'}）")
+    print(f"完成：{len(keys)} 个库凭据（当前账号 {acct or '自动'}）")
 
 
 def cmd_decrypt(args):
@@ -175,16 +176,16 @@ def cmd_decrypt(args):
     if not os.path.exists(keys_path):
         raise SystemExit("缺 keys 文件: " + keys_path + "（先跑 keys 或 all）")
     keys = L.load_keys_file(keys_path)
-    _print_header("解密数据库")
+    _print_header("打开本地库")
     print("db_storage:", db)
     print("keys:", keys_path, f"({len(keys)})")
     print("输出:", dec_dir)
     ok, fail, skipped, total = L.decrypt_all(db, keys, dec_dir)
-    print(f"解密: {ok} 成功 / {fail} 失败 / {skipped} 跳过（无密钥） / {total/1024/1024:.1f}MB")
+    print(f"读取: {ok} 成功 / {fail} 失败 / {skipped} 跳过（无凭据） / {total/1024/1024:.1f}MB")
     if not args.no_wal:
         files, pages = L.replay_wal(db, dec_dir, keys)
         print(f"WAL 回放: {files} 个库 / {pages} 页")
-    print("完成。解密目录:", dec_dir)
+    print("完成。数据目录:", dec_dir)
 
 
 def cmd_export(args):
@@ -192,10 +193,10 @@ def cmd_export(args):
     dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
     out = _out(args)
     if not os.path.isdir(dec_dir):
-        raise SystemExit("解密目录不存在: " + dec_dir + "（先跑 decrypt/all）")
+        raise SystemExit("数据目录不存在: " + dec_dir + "（先跑 decrypt/all）")
     start, end = parse_range(args.days, args.since, args.until)
     _print_header("导出微信数据")
-    print("解密目录:", dec_dir)
+    print("数据目录:", dec_dir)
     print("输出目录:", out)
     print("时间范围:", L.fmt_ts(start), "至", L.fmt_ts(end))
     wx = _wechat_info()
@@ -208,9 +209,9 @@ def cmd_export(args):
 def cmd_voice_wav(args):
     w = _workdir(args)
     dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
-    out = os.path.abspath(os.path.expanduser(args.out)) if args.out else os.path.join(os.getcwd(), "wechat-voice-wav")
+    out = os.path.abspath(os.path.expanduser(args.out)) if args.out else os.path.join(_out(args), "voice-wav")
     if not os.path.isdir(dec_dir):
-        raise SystemExit("解密目录不存在: " + dec_dir)
+        raise SystemExit("数据目录不存在: " + dec_dir)
     _print_header("语音解码为 WAV（不识字）")
     res = L.decode_voice_latest(dec_dir, out, args.limit)
     print(f"解出 {len(res)} 条 WAV → {out}")
@@ -225,11 +226,11 @@ def cmd_archive(args):
     dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
     out = _out(args)
     if not os.path.isdir(dec_dir):
-        raise SystemExit("解密目录不存在: " + dec_dir)
+        raise SystemExit("数据目录不存在: " + dec_dir)
     start, end = parse_range(args.days, args.since, args.until)
     acct = _acct(args, w)
     _print_header("按会话归档")
-    print("解密目录:", dec_dir)
+    print("数据目录:", dec_dir)
     print("输出目录:", out, "| 账号:", acct)
     res = A.build_archive(dec_dir, out, acct, start, end)
     print(f"会话 {res['conversation_count']} 个 · 消息 {res['total_messages']:,} 条")
@@ -272,13 +273,13 @@ def cmd_media_key(args):
     w = _workdir(args)
     acct = _acct(args, w)
     adir = _account_dir(args, w)
-    _print_header("图片密钥推导（MMKV 离线派生）")
+    _print_header("图片凭据推导（MMKV 离线派生）")
     print("账号:", acct)
     print("账号目录:", adir)
     L.ensure_dir(w)
     res = M.find_media_key(adir, acct)
     if not res:
-        raise SystemExit("未找到可用图片密钥：有 V2 .dat 样本吗？/ 能读 MMKV statistic 吗？")
+        raise SystemExit("未找到可用图片凭据：有 V2 .dat 样本吗？/ 能读 MMKV statistic 吗？")
     print(f"code: {res['code']} | 验签: {res['hits']}/{res['tested']} 张 | xor: {res['xor_key']}")
     print("aes_key:", res["aes_key"][:4] + "…" + res["aes_key"][-2:] + "（已存 media_key.json）")
     mp = os.path.join(w, "media_key.json")
@@ -302,11 +303,11 @@ def cmd_media_decrypt(args):
     if not mk:
         mk = M.find_media_key(adir, acct)
         if not mk:
-            raise SystemExit("未找到图片密钥；先跑 media-key")
+            raise SystemExit("未找到图片凭据；先跑 media-key")
         L.ensure_dir(w)
         json.dump(mk, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     dst = os.path.join(out, "media_decrypted")
-    _print_header("解密 .dat 图片")
+    _print_header("导出 .dat 原图")
     stats, files = M.decrypt_media_dir(adir, dst, mk, args.limit, args.recent_days)
     print("扫描:", stats["scanned"], "| 成功:", stats["ok"], "| 失败:", stats["fail"], "| 类型:", stats["by_ext"])
     print("输出:", dst)
@@ -378,9 +379,14 @@ def cmd_import_archive(args):
     out = _out(args)
     acct = args.account or os.path.basename(src.rstrip("\\/")) or "imported"
     dst = os.path.join(out, "archive", acct)
+    # 先拷到临时目录，成功后换名；拷贝失败不破坏已有归档
+    tmp = dst + ".tmp"
+    if os.path.isdir(tmp):
+        shutil.rmtree(tmp)
+    shutil.copytree(src, tmp)
     if os.path.isdir(dst):
         shutil.rmtree(dst)
-    shutil.copytree(src, dst)
+    os.rename(tmp, dst)
     print("已导入归档 →", dst)
     print("可执行: python scripts/wx_reader.py dashboard --out", out, "--account", acct)
 
@@ -409,18 +415,18 @@ def cmd_all(args):
     json.dump({"account_id": c["account_id"], "db_storage": db, "updated_at": L.now_str()},
               open(os.path.join(w, "current_account.json"), "w", encoding="utf-8"), ensure_ascii=False)
 
-    _print_header("② 提取密钥")
+    _print_header("② 获取凭据")
     if getattr(args, "keys_file", None):
         keys = L.load_keys_file(args.keys_file, db)
         L._save_keys_normalized(keys, keys_path)
         print(f"从 --keys-file 导入 {len(keys)} 个密钥")
     else:
         keys = L.extract_keys(db, keys_path)
-        print(f"拿到 {len(keys)} 个库密钥")
+        print(f"拿到 {len(keys)} 个库凭据")
 
-    _print_header("③ 解密")
+    _print_header("③ 读取本地库")
     ok, fail, skipped, total = L.decrypt_all(db, keys, dec_dir)
-    print(f"解密: {ok} 成功 / {fail} 失败 / {skipped} 跳过 / {total/1024/1024:.1f}MB")
+    print(f"读取: {ok} 成功 / {fail} 失败 / {skipped} 跳过 / {total/1024/1024:.1f}MB")
     files, pages = L.replay_wal(db, dec_dir, keys)
     print(f"WAL 回放: {files} 个库 / {pages} 页")
 
@@ -483,7 +489,7 @@ def _common(p, workdir_default):
     p.add_argument("--account", default=None, help="账号关键字 / wxid")
     p.add_argument("--db-storage", default=None, help="手动指定 db_storage 路径")
     p.add_argument("--out", default=None, help="输出目录（默认 ./wechat-contacts）")
-    p.add_argument("--keys-file", default=None, help="外部密钥文件（跳过自动提取；支持本库格式 / hex 列表）")
+    p.add_argument("--keys-file", default=None, help="外部凭据文件（跳过自动获取；支持本库格式 / hex 列表）")
 
 
 def build_parser():
@@ -504,11 +510,12 @@ def build_parser():
     _common(p, wd)
     p.set_defaults(fn=cmd_doctor)
 
-    p = sub.add_parser("keys", help="从微信进程内存提取数据库密钥")
+    p = sub.add_parser("keys", help="获取本地库凭据")
     _common(p, wd)
+    p.add_argument("--out", default=None, help="凭据输出文件路径（此命令中 --out 是 .json 文件路径，不是目录）")
     p.set_defaults(fn=cmd_keys)
 
-    p = sub.add_parser("decrypt", help="解密数据库到明文目录")
+    p = sub.add_parser("decrypt", help="打开本地库到明文数据目录")
     _common(p, wd)
     p.add_argument("--keys", default=None)
     p.add_argument("--no-wal", action="store_true")
@@ -552,11 +559,11 @@ def build_parser():
     p.add_argument("--limit", type=int, default=5)
     p.set_defaults(fn=cmd_voice_wav)
 
-    p = sub.add_parser("media-key", help="MMKV 离线派生图片密钥（.dat V2）")
+    p = sub.add_parser("media-key", help="MMKV 离线派生图片凭据（.dat V2）")
     _common(p, wd)
     p.set_defaults(fn=cmd_media_key)
 
-    p = sub.add_parser("media-decrypt", help="解密最近 N 张 .dat 图片（V2/V0）")
+    p = sub.add_parser("media-decrypt", help="导出最近 N 张 .dat 原图（V2/V0）")
     _common(p, wd)
     p.add_argument("--limit", type=int, default=30)
     p.add_argument("--recent-days", type=int, default=0)
@@ -573,7 +580,7 @@ def build_parser():
     _common(p, wd)
     p.set_defaults(fn=cmd_archive_status)
 
-    p = sub.add_parser("all", help="一条龙：发现→密钥→解密→导出→归档→看板→隐私")
+    p = sub.add_parser("all", help="一条龙：发现→凭据→读取→导出→归档→看板→隐私")
     _common(p, wd)
     p.add_argument("--days", type=int, default=30)
     p.add_argument("--since", default=None)

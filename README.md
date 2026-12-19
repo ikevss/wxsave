@@ -9,7 +9,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.2.1** · 许可 **CC BY-NC-SA 4.0** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.2.2** · 许可 **CC BY-NC-SA 4.0** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
