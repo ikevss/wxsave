@@ -618,7 +618,73 @@ def _decode_content(raw) -> str:
     return str(raw)
 
 
+def _base_type(lt) -> int:
+    """4.x 的 local_type 可能在高位打包附加信息，低 32 位才是真正的消息类型。"""
+    return lt & 0xFFFFFFFF if isinstance(lt, int) and lt >= 1 << 32 else (lt or 0)
+
+
 _SENDER_PREFIX = re.compile(r"^([^\n:]{3,40}):\s*\n")
+
+
+def _xml_node_text(s: str) -> str:
+    """取出 XML 节点纯文本：先解 CDATA 包裹，再去内嵌标签，最后反转义。"""
+    m = re.match(r"^\s*<!\[CDATA\[(.*)\]\]>\s*$", s, re.S)
+    if m:
+        s = m.group(1)
+    return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
+
+
+def appmsg_summary(txt: str) -> str:
+    """type 49 的 appmsg XML → 一行可读摘要（标题 + 描述）；非 appmsg 原样返回。"""
+    if "<appmsg" not in txt[:600]:
+        return txt
+    t = re.search(r"<title>(.*?)</title>", txt, re.S)
+    d = re.search(r"<des>(.*?)</des>", txt, re.S)
+    title = _xml_node_text(t.group(1)) if t else ""
+    des = _xml_node_text(d.group(1)) if d else ""
+    if not title and not des:
+        ty = re.search(r"<type>(\d+)</type>", txt)
+        if ty and ty.group(1) == "57":
+            rm = re.search(r"<refermsg>.*?<content>(.*?)</content>", txt, re.S)
+            if rm:
+                s = re.sub(r"\s+", " ", _xml_node_text(rm.group(1)))[:120]
+                if s:
+                    return "[引用] " + s
+        named = {"8": "[表情]", "87": "[系统通知]"}
+        if ty and ty.group(1) in named:
+            return named[ty.group(1)]
+        return "[链接/文件]"
+    out = (title or "[链接/文件]")[:80]
+    if des and des != title:
+        out += "：" + des[:120]
+    return out
+
+
+def readable_text(lt: int, txt: str) -> str:
+    """把常见 XML 载荷换成一行可读摘要（系统/链接/图片/表情/视频/通话）。"""
+    if not txt:
+        return txt
+    head = txt[:400]
+    if "<sysmsg" in head:
+        mm = re.search(r"<content>(.*?)</content>", txt, re.S)
+        inner = _xml_node_text(mm.group(1)) if mm else ""
+        return "[系统] " + (re.sub(r"\s+", " ", inner)[:120] or "系统消息")
+    if lt == 49:
+        return appmsg_summary(txt)
+    if "<img " in head and ("<msg" in head or txt.lstrip().startswith("<?xml")):
+        return "[图片]"
+    if "<emoji" in head:
+        return "[表情]"
+    if "<videomsg" in head:
+        return "[视频]"
+    if "<voicemsg" in head:
+        return "[语音]"
+    if "<location" in head:
+        pm = re.search(r'\bpoiname="([^"]*)"', head) or re.search(r'\blabel="([^"]*)"', head)
+        return "[位置] " + pm.group(1) if pm and pm.group(1).strip() else "[位置]"
+    if "<voipmsg" in head or "<voipinvite" in head:
+        return "[通话]"
+    return txt
 
 
 def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end: int):
@@ -644,6 +710,7 @@ def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end:
             try:
                 q = f"SELECT create_time, local_type, message_content FROM {t} WHERE create_time>=? AND create_time<=?"
                 for ct, lt, content in con.execute(q, (start, end)):
+                    lt = _base_type(lt)
                     txt = _decode_content(content)
                     sender = ""
                     m = _SENDER_PREFIX.match(txt)
@@ -651,9 +718,7 @@ def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end:
                               or re.match(r"^[A-Za-z][A-Za-z0-9_-]{4,}$", m.group(1))):
                         sender = conv_name(contacts, m.group(1))
                         txt = txt[m.end():]
-                    if "<sysmsg" in txt:
-                        mm = re.search(r"<content>(.*?)</content>", txt, re.S)
-                        txt = "[系统] " + (html.unescape(mm.group(1)) if mm else "系统消息")[:120]
+                    txt = readable_text(lt, txt)
                     txt = txt.strip().replace("\r", "")[:500]
                     out_rows.append([fmt_ts(ct), talker, sender, LOCAL_TYPES.get(lt, "其他"), txt])
             except Exception:

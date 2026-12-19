@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.4.1** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.4.2** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -78,7 +78,7 @@ python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 | 类别 | 内容 |
 |---|---|
 | 联系人 | 昵称/备注/微信号/类别；已标好是否好友（全表含群成员，别当好友数） |
-| 聊天 | 时间、会话、发送人、类型、正文 |
+| 聊天 | 时间、会话、发送人、类型、正文；链接/文件取标题+摘要，图片/语音/视频/表情/位置转成可读标注 |
 | 朋友圈 | 按发布者、时间、内容、图片数 |
 | 收藏 / 文件 / 搜索 / 好友申请 / 头像更新 | 各自导出表格 |
 | 语音 | 可转成能直接听的音频文件（**不做语音识别**） |

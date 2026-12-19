@@ -56,6 +56,7 @@ def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int):
             try:
                 q = f"SELECT create_time, local_id, local_type, message_content FROM {t} WHERE create_time>=? AND create_time<=?"
                 for ct, lid, lt, content in con.execute(q, (start, end)):
+                    lt = L._base_type(lt)
                     txt = L._decode_content(content)
                     sender = ""
                     m = L._SENDER_PREFIX.match(txt)
@@ -63,9 +64,7 @@ def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int):
                               or re.match(r"^[A-Za-z][A-Za-z0-9_-]{4,}$", m.group(1))):
                         sender = L.conv_name(contacts, m.group(1))
                         txt = txt[m.end():]
-                    if "<sysmsg" in txt:
-                        mm = re.search(r"<content>(.*?)</content>", txt, re.S)
-                        txt = "[系统] " + (L.html.unescape(mm.group(1)) if mm else "系统消息")[:120]
+                    txt = L.readable_text(lt, txt)
                     txt = txt.strip().replace("\r", "")
                     conv.setdefault(u, []).append((int(ct), lid, sender,
                                                    L.LOCAL_TYPES.get(lt, "其他"), txt))
