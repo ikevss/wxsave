@@ -1,6 +1,1 @@
-__pycache__/
-*.pyc
-.venv/
-wechat-contacts/
-*.zip
-.DS_Store
+.taste-skill/
