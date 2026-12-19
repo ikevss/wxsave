@@ -11,7 +11,7 @@ import os
 import sys
 
 NAME = "wxsave"
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 LICENSE = "wxsave License (Apache-2.0)"
 AUTHOR = "wxsave contributors"
 # 发布时替换成真实仓库地址；也支持环境变量覆盖（新名 WXSAVE_REPO，旧名 WECHAT_READER_REPO 兼容一次）
@@ -20,8 +20,8 @@ SKILL_MD = "SKILL.md"
 
 # 各产出 HTML 里统一显示的署名横幅（内联样式，不依赖外部 CSS）
 BANNER_HTML = (
-    '<div style="margin:26px 0 0;padding:14px 18px;background:#f8fafc;'
-    'border-left:4px solid #2563eb;color:#475569;font-size:12px;line-height:1.8">'
+    '<div style="margin:26px 0 0;max-width:720px;padding:14px 18px;background:#f8fafc;'
+    'border-left:4px solid #2563eb;color:#3c4a59;font-size:16px;line-height:1.8">'
     '<b style="color:#1e293b">wxsave</b> v{version} · 由 '
     '<a href="{repo}" style="color:#2563eb;text-decoration:none">{repo}</a> 发布 · '
     '许可 wxsave License（Apache-2.0 + 附加条款：保留署名 · 外部托管/商用需授权）· '

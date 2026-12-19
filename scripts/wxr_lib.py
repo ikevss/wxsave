@@ -863,43 +863,136 @@ def export_all(dec_dir: str, out_dir: str, start: int, end: int, account_id: str
 
 def write_report(out_dir: str, s: dict):
     c = s["counts"]
-    cards = [
-        ("联系人总条数", f'{c.get("contacts_total", 0):,}'),
-        ("真实好友", f'{c.get("friends", 0):,}'),
-        ("活跃会话", f'{c.get("sessions_active", 0):,}'),
-        ("聊天消息", f'{c.get("messages", 0):,}'),
-        ("朋友圈", f'{c.get("moments", 0):,}'),
-        ("收藏", f'{c.get("favorites", 0):,}'),
-        ("文件", f'{c.get("files", 0):,}'),
-        ("图片", f'{c.get("images", 0):,}'),
-        ("视频", f'{c.get("videos", 0):,}'),
-        ("语音", f'{c.get("voice", 0):,}'),
-        ("搜索", f'{c.get("search", 0):,}'),
-        ("好友申请", f'{c.get("friend_requests", 0):,}'),
-        ("头像更新", f'{c.get("heads", 0):,}'),
+    files = [
+        ("contacts.csv", "联系人：显示名、备注、是否好友、是否本人"),
+        ("sessions_active.csv", "近期会话：最近时间、未读、最后一条消息"),
+        ("messages.csv", "消息明细：时间、会话、发送人、类型、内容"),
+        ("moments.csv", "朋友圈：发布者、内容、图片数"),
+        ("favorites.csv", "收藏：类型、来源、内容"),
+        ("files.csv", "文件：文件名、大小、扩展名"),
+        ("voice.csv", "语音：会话、时间、字节数"),
+        ("search.csv", "搜索记录：关键词、时间"),
+        ("friend_requests.csv", "好友申请：时间、发起方、备注"),
+        ("heads.csv", "头像更新：对象、时间、字节数"),
     ]
-    card_html = "".join(
-        f'<div class="card"><div class="num">{html.escape(v)}</div><div class="lbl">{html.escape(k)}</div></div>'
+    hero_n = c.get("messages", 0)
+    cards = [
+        ("联系人总条数", c.get("contacts_total", 0)),
+        ("真实好友", c.get("friends", 0)),
+        ("活跃会话", c.get("sessions_active", 0)),
+        ("朋友圈", c.get("moments", 0)),
+        ("收藏", c.get("favorites", 0)),
+        ("文件", c.get("files", 0)),
+        ("图片", c.get("images", 0)),
+        ("视频", c.get("videos", 0)),
+        ("语音", c.get("voice", 0)),
+        ("搜索", c.get("search", 0)),
+        ("好友申请", c.get("friend_requests", 0)),
+        ("头像更新", c.get("heads", 0)),
+    ]
+    stats_html = "".join(
+        f'<div class="stat rise"><div class="n">{v:,}</div><div class="l">{html.escape(k)}</div></div>'
         for k, v in cards)
-    files = ["contacts.csv", "sessions_active.csv", "messages.csv", "moments.csv", "favorites.csv",
-             "files.csv", "voice.csv", "search.csv", "friend_requests.csv", "heads.csv"]
-    fl = "".join(f"<li><a href='{f}'>{f}</a></li>" for f in files)
+    files_html = "".join(
+        f'<li class="rise" data-k="{html.escape(fn + " " + desc).lower()}">'
+        f'<a href="{fn}">{fn}</a><span class="d">{html.escape(desc)}</span></li>'
+        for fn, desc in files)
     banner = BR.banner()
-    doc = f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>微信数据读取报告</title>
-<style>*{{box-sizing:border-box}}body{{margin:0;background:#fff;color:#1f2937;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.7}}
-.wrap{{max-width:980px;margin:0 auto;padding:32px 22px 60px}}h1{{font-size:23px;margin:0 0 4px}}.sub{{color:#6b7280;font-size:12px;margin-bottom:18px}}
-.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0}}
-.card{{border:1px solid #e5e7eb;border-radius:8px;padding:11px 13px;background:#fafafa}}.card .num{{font-size:20px;font-weight:650}}.card .lbl{{font-size:12px;color:#6b7280}}
-.sec{{font-size:16px;font-weight:650;margin:22px 0 8px;border-left:4px solid #2563eb;padding-left:10px}}
-.note{{color:#6b7280;font-size:12px}}a{{color:#1d4ed8}}
-</style></head><body><div class="wrap">
-<h1>微信数据读取报告</h1>
-<div class="sub">账号 {html.escape(s.get("account", ""))} · 时间范围 {html.escape(s["range"]["start"])} 至 {html.escape(s["range"]["end"])} · 生成于 {html.escape(s["generated_at"])}</div>
-<div class="cards">{card_html}</div>
-<div class="sec">导出文件</div><ul>{fl}</ul>
+    doc = f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数据读取报告 · wxsave</title>
+<script>document.documentElement.className += " js"</script>
+<style>
+:root{{--ground:#ffffff;--band:#f1f4f8;--ink:#16212b;--ink2:#47556b;--accent:#2563eb;--accent-d:#1d4ed8}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--ground);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}}
+.wrap{{max-width:1080px;margin:0 auto;padding:0 28px}}
+.masthead{{background:var(--band);padding:64px 0 56px}}
+.meta{{font-size:15px;color:var(--ink2);margin:0 0 14px}}
+h1{{font-size:clamp(38px,4.8vw,56px);line-height:1.03;letter-spacing:-0.03em;margin:0 0 18px;font-weight:800}}
+.sub{{font-size:16px;color:var(--ink2);margin:0;max-width:60ch}}
+.actions{{margin-top:28px;display:flex;gap:12px;flex-wrap:wrap}}
+.btn{{display:inline-flex;align-items:center;min-height:46px;padding:0 24px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;border:0;text-decoration:none;transition:background .15s ease,transform .15s ease}}
+.btn:hover{{background:var(--accent-d);transform:translateY(-2px)}}
+.btn.ghost{{background:#fff;color:var(--ink)}}
+.btn.ghost:hover{{color:var(--accent-d)}}
+section{{padding:76px 0}}
+section.alt{{background:var(--band)}}
+h2{{font-size:27px;letter-spacing:-0.02em;margin:0 0 8px;font-weight:750}}
+.lede{{font-size:16px;color:var(--ink2);margin:0 0 34px;max-width:60ch}}
+.herostat .n{{font-size:clamp(58px,7.4vw,92px);font-weight:800;letter-spacing:-0.04em;line-height:1;font-variant-numeric:tabular-nums}}
+.herostat .l{{font-size:16px;color:var(--ink2);margin-top:8px}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:36px}}
+.stat{{background:var(--band);padding:20px 20px 18px;transition:transform .18s ease}}
+section.alt .stat{{background:#fff}}
+.stat:hover{{transform:translateY(-3px)}}
+.stat .n{{font-size:30px;font-weight:750;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}}
+.stat .l{{font-size:16px;color:var(--ink2);margin-top:3px}}
+#fq{{margin-top:6px;width:100%;max-width:440px;padding:12px 14px;font-size:16px;border:1px solid #c6d1dc;background:#fff;color:var(--ink)}}
+.files{{list-style:none;margin:18px 0 0;padding:0}}
+.files li{{display:flex;justify-content:space-between;align-items:baseline;gap:18px;padding:15px 14px;transition:background .15s ease}}
+.files li:hover{{background:var(--band)}}
+.files a{{color:var(--ink);font-weight:650;font-size:16px;text-decoration:none}}
+.files a:hover{{color:var(--accent-d)}}
+.files .d{{color:var(--ink2);font-size:16px;text-align:right}}
+.js .rise{{opacity:0;transform:translateY(18px);transition:opacity .55s ease,transform .55s ease}}
+.js .rise.in{{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){{.js .rise{{opacity:1;transform:none;transition:none}}}}
+footer{{padding:30px 0 64px}}
+.note{{font-size:16px;color:var(--ink2);margin-top:14px;max-width:60ch}}
+@media(max-width:640px){{.masthead{{padding:48px 0 44px}}section{{padding:56px 0}}.files li{{flex-direction:column;gap:2px}}.files .d{{text-align:left}}}}
+</style></head><body>
+<div class="masthead"><div class="wrap">
+<p class="meta">账号 {html.escape(str(s.get("account") or "本机"))} · 生成于 {html.escape(s["generated_at"])}</p>
+<h1>数据读取报告</h1>
+<p class="sub">时间范围 {html.escape(s["range"]["start"])} 至 {html.escape(s["range"]["end"])}。全程只读导出，未改动微信原始数据，所有文件只存本机。</p>
+<div class="actions"><a class="btn" href="messages.csv">打开消息明细</a><a class="btn ghost" href="contacts.csv">查看联系人</a></div>
+</div></div>
+<section><div class="wrap">
+<h2 class="rise">这段时间，微信里发生了什么</h2>
+<div class="herostat rise"><div class="n">{hero_n:,}</div><div class="l">条消息（近段时间全部导出）</div></div>
+<p class="lede rise" style="margin-top:30px">消息量是主指标，其余按类别汇总。数字来自本次导出，点上方按钮看明细。</p>
+<div class="stats">{stats_html}</div>
+</div></section>
+<section class="alt"><div class="wrap">
+<h2 class="rise">导出了哪些文件</h2>
+<p class="lede rise">都是普通表格文件，双击就能用 Excel / WPS 打开。输入文件名或用途可快速过滤。</p>
+<input id="fq" type="search" placeholder="过滤：如 messages、朋友圈、好友申请…" aria-label="过滤导出文件">
+<ul class="files">{files_html}</ul>
+</div></section>
+<footer><div class="wrap">
 {banner}
-<div class="note">只读导出，未修改微信原始数据。好友口径：个人号且(有私聊会话或有备注)。仅本机保存。</div>
-</div></body></html>"""
+<p class="note">好友口径：个人号且（有私聊会话或有备注）。本报告由 wxsave 生成，只读导出，未修改微信原始数据。</p>
+</div></footer>
+<script>
+(function(){{
+  var els = document.querySelectorAll('.rise');
+  if (!('IntersectionObserver' in window)) {{
+    els.forEach(function(e){{ e.classList.add('in') }});
+  }} else {{
+    var io = new IntersectionObserver(function(es){{
+      es.forEach(function(en){{
+        if (en.isIntersecting) {{
+          var el = en.target;
+          setTimeout(function(){{ el.classList.add('in') }}, (Array.prototype.indexOf.call(els, el) % 8) * 70);
+          io.unobserve(el);
+        }}
+      }});
+    }}, {{threshold: .1}});
+    els.forEach(function(e){{ io.observe(e) }});
+  }}
+  var fq = document.getElementById('fq');
+  if (fq) {{
+    fq.addEventListener('input', function(){{
+      var kw = fq.value.trim().toLowerCase();
+      document.querySelectorAll('.files li').forEach(function(li){{
+        li.style.display = (!kw || li.dataset.k.indexOf(kw) !== -1) ? '' : 'none';
+      }});
+    }});
+  }}
+}})();
+</script>
+</body></html>"""
     open(os.path.join(out_dir, "report.html"), "w", encoding="utf-8").write(doc)
 
 
