@@ -14,26 +14,34 @@ TEMPLATE = r"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>微信聊天看板</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#fff;color:#1f2937;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6}
+:root{--ground:#ffffff;--band:#f1f4f8;--band2:#e4eaf1;--ink:#16212b;--ink2:#47556b;--accent:#2563eb;--accent-d:#1d4ed8}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
 .layout{display:flex;height:100vh}
-.side{width:300px;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;background:#fafafa}
-.side h2{font-size:15px;margin:0;padding:14px 14px 6px}
-.side .sub{color:#6b7280;font-size:12px;padding:0 14px 8px}
-.side input{margin:0 10px 8px;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px}
-.clist{flex:1;overflow:auto}
-.c{padding:7px 14px;border-bottom:1px solid #f0f0f0;cursor:pointer;font-size:13px;display:flex;justify-content:space-between;gap:8px}
-.c:hover{background:#f3f4f6}.c.on{background:#eff6ff;color:#1d4ed8;font-weight:600}
-.c .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c .cnt{color:#9ca3af;font-size:11px;white-space:nowrap}
+.side{width:300px;flex:none;background:var(--band);display:flex;flex-direction:column}
+.side h2{font-size:17px;letter-spacing:-0.02em;margin:0;padding:18px 16px 6px;font-weight:750}
+.side .sub{color:var(--ink2);font-size:13px;padding:0 16px 12px}
+.side input{margin:0 14px 10px;padding:10px 12px;border:1px solid #c6d1dc;border-radius:0;font-size:14px;background:#fff;color:var(--ink)}
+.side input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.clist{flex:1;overflow:auto;padding-bottom:12px}
+.c{padding:10px 16px;cursor:pointer;font-size:14px;display:flex;justify-content:space-between;gap:8px;transition:background .13s ease}
+.c:hover{background:var(--band2)}.c.on{background:#d7e2ef;color:var(--accent-d);font-weight:650}
+.c .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c .cnt{color:var(--ink2);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
-.top{padding:12px 18px;border-bottom:1px solid #e5e7eb;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.top h1{font-size:17px;margin:0}.top .st{color:#6b7280;font-size:12px}
-.top input{flex:1;min-width:200px;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px}
-.feed{flex:1;overflow:auto;padding:12px 18px 40px}
-.day{color:#6b7280;font-size:12px;margin:14px 0 6px;border-bottom:1px dashed #e5e7eb}
-.m{padding:4px 0;border-bottom:1px solid #f6f6f6;font-size:13px;word-break:break-word}
-.m .t{color:#9ca3af;font-size:11px;margin-right:6px}.m .s{color:#1d4ed8;font-weight:600;margin-right:4px}
-.m .ty{color:#6b7280;font-size:11px;margin-right:4px}
-.empty{color:#9ca3af;padding:30px;text-align:center}
+.top{padding:14px 22px;background:var(--ground);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.top h1{font-size:19px;letter-spacing:-0.02em;margin:0;font-weight:750}
+.top .st{color:var(--ink2);font-size:13px;font-variant-numeric:tabular-nums}
+.top input{flex:1;min-width:200px;padding:10px 12px;border:1px solid #c6d1dc;font-size:14px;background:#fff;color:var(--ink)}
+.top input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.feed{flex:1;overflow:auto;padding:16px 22px 44px;animation:feedin .35s ease}
+@keyframes feedin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.feed{animation:none}}
+.day{color:var(--ink2);font-size:13px;margin:20px 0 8px;font-weight:650;font-variant-numeric:tabular-nums}
+.m{padding:7px 10px;margin:0 -10px;font-size:14px;word-break:break-word;transition:background .12s ease}
+.m:hover{background:var(--band)}
+.m .t{color:var(--ink2);font-size:12px;margin-right:8px;font-variant-numeric:tabular-nums}
+.m .s{color:var(--accent-d);font-weight:650;margin-right:6px}
+.m .ty{color:var(--ink2);font-size:12px;margin-right:6px}
+.empty{color:var(--ink2);padding:40px;text-align:center}
 </style></head><body>
 <div class="layout">
  <div class="side">
