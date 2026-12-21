@@ -1,11 +1,11 @@
 ---
 name: wxsave
-description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
+description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.5.0
+version: 2.6.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.5.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.6.0）
 
 ## 这是什么
 
@@ -53,6 +53,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 | `media-decrypt` | 恢复最近 N 张 `.dat` 原图（V2/V0 → jpg/png/gif/webp；wxgf 原样落盘） |
 | `search` | 归档里搜消息/发送人/会话名（`--query`，`--limit`） |
 | `archive-status` | 多账号归档清单 + 新鲜度（新鲜/稍旧/过期） |
+| `watch` | **盯新消息**（轮询本地库，只读）：每来一条新消息打一行；常驻用 `--interval 1`，回补用 `--once --since "YYYY-MM-DD HH:MM"` |
 | `all` | 一条龙；可选 `--no-archive` / `--no-dashboard` / `--no-privacy` / `--top N` |
 | `version` | 查看版本 / 检查 GitHub 更新（`version --check-update`） |
 
@@ -79,6 +80,21 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 - `summary.json`（含 `wechat_version` / `platform` / counts）、`report.html`
 - `archive/<account>/有聊天记录/<会话名>_<短id>.md|json` + `_summary.json` + `_classification.json` + `_account_info.json`
 - `dashboard.html`、`privacy_report.html / .json`、`media_key.json`、`media_decrypted/`（导出的原图）
+- `watch` 产物：`<out>/watch_events.jsonl`（每行一条事件）、`<out>/watch_state.json`（每个会话的已读水位，重启不重复）、`<out>/watch_cache/`（明文缓存）
+
+## 盯新消息（watch）
+
+```bash
+python scripts/wx_reader.py watch --out <out> --interval 1              # 常驻：只报启动之后的新消息
+python scripts/wx_reader.py watch --out <out> --once --since "2026-12-21 21:50"   # 回补：把那个时刻之后发生过的消息补出来
+python scripts/wx_reader.py watch --out <out> --duration 60 --format text        # 跑 60 秒，纯文本行
+```
+
+- 原理：每秒看本地库文件的 mtime/size，有变化才解密；主库变了才全量解密，只有 `-wal` 变了就只回放 WAL 帧；按 `sort_seq` 水位增量取 `WHERE sort_seq > 上次水位`。
+- **这不是推送**，也没有 hook/webhook：只是定时读本地库，新消息落库后才看得到（wx 通常延迟几秒到几十秒写库；实测发送→库里落行约 10 秒，watch 在下一轮 1 秒内报出）。
+- 只读：不碰界面、不点按钮、不发消息、不写源库。
+- 退出不丢水位；重启同一 `--out` 不会把看过的消息再报一遍。
+- 只在需要「持续盯着」时开；一次性查历史用 `export`/`archive`，不要拿 watch 当导出工具。
 
 ## HTML 产出设计要求（不锁模板）
 
@@ -127,7 +143,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.5.0 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.6.0 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚自动带署名横幅，**不要删除**。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 转载、衍生、分发须保留本协议全文与仓库链接；基于 wxsave 构建的产品或服务须注明来源；对外托管服务或嵌入商业产品需作者授权（个人与企业内部使用无需授权）。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。

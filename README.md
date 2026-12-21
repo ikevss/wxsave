@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.5.0** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.6.0** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -84,6 +84,7 @@ python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 | 语音 | 可转成能直接听的音频文件（**不做语音识别**） |
 | 图片原图 | 聊天里的加密图片转回 jpg/png 原图 |
 | 看板 | 双击就开的网页：会话排行、时间线、搜索 |
+| 盯新消息 | 一条命令常驻，新消息来了逐条打出来（只读轮询，不是推送） |
 | 隐私扫描 | 手机号/邮箱/证件/卡号等五类，报告自动打码 |
 
 完整字段中文对照见 [references/schema_zh.md](references/schema_zh.md)。
@@ -95,6 +96,8 @@ python scripts/wx_reader.py archive         # 按会话导出 MD+JSON + 索引
 python scripts/wx_reader.py dashboard       # 单文件看板
 python scripts/wx_reader.py search --query "关键词"   # 归档里秒级检索
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度
+python scripts/wx_reader.py watch --interval 1           # 常驻盯新消息（只读轮询）
+python scripts/wx_reader.py watch --once --since "2026-12-21 21:50"   # 回补某时刻之后的消息
 python scripts/wx_reader.py privacy-scan    # 隐私扫描报告
 python scripts/wx_reader.py media-key       # 派生图片密钥
 python scripts/wx_reader.py media-decrypt --limit 30

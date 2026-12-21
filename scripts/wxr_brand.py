@@ -11,7 +11,7 @@ import os
 import sys
 
 NAME = "wxsave"
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 LICENSE = "wxsave License (Apache-2.0)"
 AUTHOR = "wxsave contributors"
 # 发布时替换成真实仓库地址；也支持环境变量覆盖（新名 WXSAVE_REPO，旧名 WECHAT_READER_REPO 兼容一次）

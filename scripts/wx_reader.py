@@ -237,6 +237,29 @@ def cmd_archive(args):
     print("归档目录:", res["archive_root"])
 
 
+def cmd_watch(args):
+    import wxr_watch as W
+    w = _workdir(args)
+    out = _out(args)
+    db = args.db_storage and os.path.abspath(os.path.expanduser(args.db_storage))
+    if not db:
+        c, _ = L.pick_db_storage(account=args.account)
+        db = c["path"]
+    if getattr(args, "keys_file", None):
+        keys_path = os.path.abspath(os.path.expanduser(args.keys_file))
+    else:
+        keys_path = os.path.join(w, "keys.json")
+    if not os.path.exists(keys_path):
+        raise SystemExit("缺 keys 文件: " + keys_path + "（先跑 keys 或 all）")
+    keys = L.load_keys_file(keys_path)
+    _print_header("只看新消息（轮询本地库，只读）")
+    print("db_storage:", db)
+    print("输出目录:", out)
+    print("说明：这不是推送也不是 webhook；只是每隔几秒读一次本地库的新数据。Ctrl+C 停止。")
+    W.run_watch(db, keys, out, interval=args.interval, since=args.since,
+                once=args.once, duration=args.duration, fmt=args.format)
+
+
 def cmd_dashboard(args):
     import wxr_dashboard as D
     w = _workdir(args)
@@ -494,7 +517,7 @@ def _common(p, workdir_default):
 
 def build_parser():
     wd = os.environ.get("WXSAVE_WORKDIR") or os.environ.get("WECHAT_READER_WORKDIR") or L.default_workdir()
-    ap = argparse.ArgumentParser(prog="wx_reader", description="微信 4.x 本地数据只读读取 CLI (v2.2)")
+    ap = argparse.ArgumentParser(prog="wx_reader", description="微信 4.x 本地数据只读读取 CLI (v%s)" % BR.VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("version", help="查看版本 / 检查 GitHub 更新")
@@ -580,6 +603,15 @@ def build_parser():
     p = sub.add_parser("archive-status", help="多账号归档清单 + 新鲜度")
     _common(p, wd)
     p.set_defaults(fn=cmd_archive_status)
+
+    p = sub.add_parser("watch", help="只看新消息：轮询本地库并输出新消息（只读，不碰界面）")
+    _common(p, wd)
+    p.add_argument("--interval", type=float, default=1.0, help="轮询间隔秒数（默认 1.0）")
+    p.add_argument("--since", default=None, help="从何时起算（YYYY-MM-DD 或 YYYY-MM-DD HH:MM）；默认现在")
+    p.add_argument("--once", action="store_true", help="只扫描一次就退出（配合 --since 用）")
+    p.add_argument("--duration", type=float, default=0, help="运行多少秒后自动停止（0=一直运行）")
+    p.add_argument("--format", choices=["json", "text"], default="json", help="输出格式（默认每行一个 JSON）")
+    p.set_defaults(fn=cmd_watch)
 
     p = sub.add_parser("all", help="一条龙：发现→凭据→读取→导出→归档→看板→隐私")
     _common(p, wd)
