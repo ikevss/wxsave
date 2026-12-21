@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.6.0** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.7.0** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -46,6 +46,7 @@
 - 「把我和张三的聊天整理成一份文档」
 - 「扫扫我的聊天里存没存过银行卡号」
 - 「看看我最近的聊天看板」
+- 「有新消息就告诉我，只报私聊和群里 @ 我的」
 
 ## 快速开始
 
@@ -96,7 +97,8 @@ python scripts/wx_reader.py archive         # 按会话导出 MD+JSON + 索引
 python scripts/wx_reader.py dashboard       # 单文件看板
 python scripts/wx_reader.py search --query "关键词"   # 归档里秒级检索
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度
-python scripts/wx_reader.py watch --interval 1           # 常驻盯新消息（只读轮询）
+python scripts/wx_reader.py watch --interval 1           # 常驻盯新消息：默认只报私聊 + 群里@我
+python scripts/wx_reader.py watch --only direct          # 只报私聊（--only mention 只报群里@我，all 全报）
 python scripts/wx_reader.py watch --once --since "2026-12-21 21:50"   # 回补某时刻之后的消息
 python scripts/wx_reader.py privacy-scan    # 隐私扫描报告
 python scripts/wx_reader.py media-key       # 派生图片密钥

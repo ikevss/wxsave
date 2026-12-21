@@ -257,7 +257,8 @@ def cmd_watch(args):
     print("输出目录:", out)
     print("说明：这不是推送也不是 webhook；只是每隔几秒读一次本地库的新数据。Ctrl+C 停止。")
     W.run_watch(db, keys, out, interval=args.interval, since=args.since,
-                once=args.once, duration=args.duration, fmt=args.format)
+                once=args.once, duration=args.duration, fmt=args.format,
+                only=args.only)
 
 
 def cmd_dashboard(args):
@@ -611,6 +612,8 @@ def build_parser():
     p.add_argument("--once", action="store_true", help="只扫描一次就退出（配合 --since 用）")
     p.add_argument("--duration", type=float, default=0, help="运行多少秒后自动停止（0=一直运行）")
     p.add_argument("--format", choices=["json", "text"], default="json", help="输出格式（默认每行一个 JSON）")
+    p.add_argument("--only", default=None,
+                   help="报哪些消息：direct（私聊）/ mention（群里@我）/ all（全部），可逗号组合；默认 direct,mention（沿用上次选择）")
     p.set_defaults(fn=cmd_watch)
 
     p = sub.add_parser("all", help="一条龙：发现→凭据→读取→导出→归档→看板→隐私")

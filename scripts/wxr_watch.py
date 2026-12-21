@@ -7,7 +7,9 @@
 - 首次运行的起点：默认「现在」；旧会话不重放历史；新出现的会话表按时间过滤；
 - 库变化时才解密：主库变了→全量解密；只有 -wal 变了→只回放 WAL 帧；
   回放偶尔会因微信正在写而拿不到帧（salt 瞬变），下次轮询自动重试；
-- 输出：stdout 每行一个 JSON（或 --format text），同时追加到 <out>/watch_events.jsonl。
+- 输出：stdout 每行一个 JSON（或 --format text），同时追加到 <out>/watch_events.jsonl；
+- 过滤（--only）：默认只报重要消息 = 私聊 + 群里 @ 本人（@ 检测用本人在各群的群昵称）；
+  --only all 才全报；--only direct / mention 可只取一类。选择会记进 watch_state.json，下次不用重输。
 """
 
 import datetime
@@ -20,6 +22,21 @@ import sys
 import time
 
 import wxr_lib as L
+
+ONLY_ALL = ("all", "direct", "mention")
+
+
+def _parse_only(s):
+    """把 'direct,mention' 解析成集合；'all' 表示不过滤。"""
+    parts = [x.strip().lower() for x in (s or "").split(",") if x.strip()]
+    bad = [x for x in parts if x not in ONLY_ALL]
+    if bad:
+        raise SystemExit("--only 只能取 all / direct / mention（可用逗号组合）：%s" % ", ".join(bad))
+    if not parts:
+        return {"direct", "mention"}
+    if "all" in parts:
+        return {"all"}
+    return set(parts)
 
 
 def _iso(ts):
@@ -41,7 +58,7 @@ def _parse_since(s):
 
 class Watcher:
     def __init__(self, db_storage, keys, out_dir, interval=1.0, since=None,
-                 once=False, duration=0, fmt="json"):
+                 once=False, duration=0, fmt="json", only=None):
         self.db_storage = db_storage
         self.keys = keys
         self.out_dir = out_dir
@@ -60,21 +77,35 @@ class Watcher:
         self.watermark = {}     # username -> sort_seq
         self.contacts = {}
         self.h2u = {}
+        self.self_names = set()  # 本人昵称 + 各群群昵称（用于判断 @ 我）
+        self.only_arg = only
+        self.only = _parse_only(only)
+        acct_dir = os.path.basename(os.path.dirname(os.path.abspath(db_storage)))
+        m = re.match(r"^(wxid_[0-9A-Za-z]+)", acct_dir) or re.match(r"^([0-9A-Za-z-]+)", acct_dir)
+        self.account = m.group(1) if m else acct_dir
         self._load_state()
 
     # ---------------------------------------------------------------- 状态
     def _load_state(self):
+        d = {}
         try:
             d = json.load(open(self.state_path, encoding="utf-8"))
             self.watermark = {str(k): int(v) for k, v in (d.get("chats") or {}).items()}
         except Exception:
             self.watermark = {}
+        # 命令行没给 --only 就沿用上次的选择（默认：私聊 + @我）
+        if not self.only_arg and d.get("only"):
+            try:
+                self.only = _parse_only(d.get("only"))
+            except SystemExit:
+                pass
 
     def _save_state(self):
         os.makedirs(self.out_dir, exist_ok=True)
         tmp = self.state_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"updated_at": _iso(time.time()), "chats": self.watermark},
+            json.dump({"updated_at": _iso(time.time()), "only": ",".join(sorted(self.only)),
+                       "chats": self.watermark},
                       f, ensure_ascii=False, indent=0)
         os.replace(tmp, self.state_path)
 
@@ -120,6 +151,46 @@ class Watcher:
             pass
         for u in names:
             self.h2u[hashlib.md5(u.encode("utf-8")).hexdigest()] = u
+        self._collect_self_names()
+
+    def _collect_self_names(self):
+        """本人可能被 @ 到的名字：全局昵称/备注 + 在各群里设的群昵称。
+
+        群昵称藏在 contact.db 的 chat_room.ext_buffer（protobuf）里，跟在本人 wxid 后面的
+        \\x12 <len> <utf8 名字> 就是该群的群名片。
+        """
+        out = set()
+        me = self.contacts.get(self.account) or {}
+        for k in ("nick", "remark", "alias"):
+            v = (me.get(k) or "").strip()
+            if v:
+                out.add(v)
+        try:
+            con = L.ro_conn(os.path.join(self.cache_dir, "contact", "contact.db"))
+            me_b = self.account.encode("utf-8")
+            for (blob,) in con.execute("SELECT ext_buffer FROM chat_room"):
+                if not blob:
+                    continue
+                b = bytes(blob)
+                i = 0
+                while True:
+                    j = b.find(me_b, i)
+                    if j < 0:
+                        break
+                    k = j + len(me_b)
+                    if k + 1 < len(b) and b[k] == 0x12:
+                        ln = b[k + 1]
+                        try:
+                            v = b[k + 2:k + 2 + ln].decode("utf-8").strip()
+                            if v:
+                                out.add(v)
+                        except Exception:
+                            pass
+                    i = j + 1
+            con.close()
+        except Exception:
+            pass
+        self.self_names = out
 
     # ---------------------------------------------------------------- 库刷新
     def _db_list(self):
@@ -239,25 +310,44 @@ class Watcher:
             sender = L.conv_name(self.contacts, m.group(1))
             txt = txt[m.end():]
         txt = L.readable_text(lt, txt).strip().replace("\r", "")
-        self_tail = txt[:500]
+        kind = "group" if u.endswith("@chatroom") else "direct"
+        mention_me = (kind == "group") and self._mentions_me(txt)
+        important = (kind == "direct") or mention_me
         return {
             "time": _iso(ct),
             "ts": int(ct),
             "chat": L.display_of(self.contacts, u),
             "chat_id": u,
-            "kind": "group" if u.endswith("@chatroom") else "direct",
+            "kind": kind,
             "sender": sender,
             "type": L.LOCAL_TYPES.get(lt, "其他"),
             "msg_id": int(lid) if lid is not None else None,
             "seq": int(seq or 0),
-            "text": self_tail,
+            "text": txt[:500],
+            "mention_me": mention_me,
+            "important": important,
             "_seq": int(seq or 0),
             "_lid": lid,
         }
 
+    def _mentions_me(self, text):
+        """群里是否 @ 了本人：@ 后面跟本人的昵称/群昵称，再跟 \\u2005 或空白/结尾。"""
+        if "@" not in text or not self.self_names:
+            return False
+        names = sorted(self.self_names, key=len, reverse=True)
+        pat = r"(?<![A-Za-z0-9_])@(?:" + "|".join(re.escape(n) for n in names) + r")(?=[\u2005\s]|$)"
+        return re.search(pat, text) is not None
+
     # ---------------------------------------------------------------- 输出
     def _emit(self, events):
         for ev in events:
+            if "all" not in self.only:
+                if "direct" in self.only and ev["kind"] == "direct":
+                    pass
+                elif "mention" in self.only and ev.get("mention_me"):
+                    pass
+                else:
+                    continue
             ev = {k: v for k, v in ev.items() if not k.startswith("_")}
             if self.fmt == "text":
                 line = "[%s] %s%s: %s" % (ev["time"][11:], ev["chat"],
@@ -300,6 +390,9 @@ class Watcher:
         print(f"[watch] 监视: {self.db_storage}", file=sys.stderr)
         print(f"[watch] 起点: {_iso(self.since_ts)} | 间隔: {self.interval}s | 输出: {self.out_dir}",
               file=sys.stderr)
+        label = "全部" if "all" in self.only else "+".join(
+            x for x in ("direct", "mention") if x in self.only)
+        print(f"[watch] 过滤: {label or '（无，等于全部）'}", file=sys.stderr)
         # 首次：记录当前各库时间戳（如果 --once 或指定 --since 则直接处理一轮）
         if self.once or self.since_ts < int(time.time()) - 1:
             self._cycle(force=True)
@@ -331,8 +424,8 @@ class Watcher:
 
 
 def run_watch(db_storage, keys, out_dir, interval=1.0, since=None, once=False,
-              duration=0, fmt="json"):
+              duration=0, fmt="json", only=None):
     w = Watcher(db_storage, keys, out_dir, interval=interval, since=since,
-                once=once, duration=duration, fmt=fmt)
+                once=once, duration=duration, fmt=fmt, only=only)
     w.run()
     return w
