@@ -2,10 +2,10 @@
 name: wxsave
 description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.4.2
+version: 2.5.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.4.2）
+# wxsave — 读取 wx 本地沟通上下文（v2.5.0）
 
 ## 这是什么
 
@@ -127,7 +127,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.4.2 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.5.0 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚自动带署名横幅，**不要删除**。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 转载、衍生、分发须保留本协议全文与仓库链接；基于 wxsave 构建的产品或服务须注明来源；对外托管服务或嵌入商业产品需作者授权（个人与企业内部使用无需授权）。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。
