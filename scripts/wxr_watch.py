@@ -19,8 +19,10 @@ import glob
 import hashlib
 import json
 import os
+import queue
 import re
 import sys
+import threading
 import time
 
 import wxr_lib as L
@@ -28,11 +30,8 @@ import wxr_lib as L
 ONLY_ALL = ("all", "direct", "mention")
 
 
-class Notifier:
-    """Windows 气泡通知（Shell_NotifyIconW）：不装依赖、不弹窗抢焦点。
-
-    失败就静默退化（只打印一行到 stderr），不影响 watch 本身。
-    """
+class _BalloonNotifier:
+    """Windows 气泡通知（Shell_NotifyIconW，旧方案；本机实测系统不弹，留作备用）。"""
 
     WM_USER = 0x0400
     NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
@@ -146,6 +145,114 @@ class Notifier:
             except Exception:
                 pass
             self.ok = False
+
+
+class Notifier:
+    """桌面提醒：右下角置顶小窗 + 提示音（Tk；不依赖系统通知/勿扰设置）。
+
+    系统气泡（_BalloonNotifier）本机实测不显示，所以默认换成自绘置顶窗：
+    420px 宽、置顶、10 秒自动关、点一下也能关；连续多条合并成一个窗（最多 4 条）。
+    Tk 不可用时退回气泡通知。
+    """
+
+    W = 420
+
+    def __init__(self):
+        self.q = queue.Queue()
+        self.ok = False
+        self.kind = ""
+        self._tk = None
+        self.fb = None
+        try:
+            import tkinter as tk
+            self._tk = tk
+            self.ok = True
+            self.kind = "右下角置顶弹窗 + 提示音（10 秒自动关）"
+            threading.Thread(target=self._loop, name="wxr-popup", daemon=True).start()
+        except Exception as e:
+            self.fb = _BalloonNotifier()
+            self.ok = self.fb.ok
+            self.kind = "系统气泡（Tk 不可用: %s）" % e
+
+    def show(self, title, body):
+        if self._tk is not None and self.ok:
+            self.q.put((title, str(body)))
+        elif self.fb:
+            self.fb.show(title, body)
+
+    def close(self):
+        if self._tk is not None:
+            self.q.put(None)
+        if self.fb:
+            self.fb.close()
+
+    @staticmethod
+    def _beep():
+        try:
+            import winsound
+            winsound.MessageBeep(0x00000040)  # MB_ICONASTERISK
+        except Exception:
+            pass
+
+    def _loop(self):
+        tk = self._tk
+        try:
+            root = tk.Tk()
+            root.withdraw()
+        except Exception as e:
+            print(f"[watch] 弹窗初始化失败，退回系统气泡: {e}", file=sys.stderr)
+            self.ok = False
+            self.fb = _BalloonNotifier()
+            return
+        while True:
+            item = self.q.get()
+            if item is None:
+                break
+            batch = [item]
+            time.sleep(0.35)  # 同一波的多条合并成一个窗
+            while len(batch) < 4:
+                try:
+                    nxt = self.q.get_nowait()
+                except queue.Empty:
+                    break
+                if nxt is None:
+                    break
+                batch.append(nxt)
+            try:
+                self._popup(root, batch)
+            except Exception as e:
+                print(f"[watch] 弹窗失败: {e}", file=sys.stderr)
+
+    def _popup(self, root, batch):
+        tk = self._tk
+        bg, accent, fg, sub = "#1f2937", "#3b82f6", "#f9fafb", "#93c5fd"
+        win = tk.Toplevel(root)
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        try:
+            win.attributes("-alpha", 0.97)
+        except Exception:
+            pass
+        win.configure(bg=bg)
+        w = self.W
+        h = 58 + 50 * len(batch)
+        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        win.geometry("%dx%d+%d+%d" % (w, h, sw - w - 16, sh - h - 72))
+        tk.Frame(win, bg=accent, width=5).pack(side="left", fill="y")
+        box = tk.Frame(win, bg=bg)
+        box.pack(side="left", fill="both", expand=True, padx=(12, 10), pady=(8, 6))
+        for i, (title, body) in enumerate(batch):
+            tk.Label(box, text=title, bg=bg, fg=sub, anchor="w",
+                     font=("Microsoft YaHei UI", 9, "bold")).pack(fill="x", pady=(4 if i else 0, 0))
+            tk.Label(box, text=body[:180], bg=bg, fg=fg, anchor="w", justify="left",
+                     wraplength=w - 44, font=("Microsoft YaHei UI", 11)).pack(fill="x")
+        tk.Label(win, text="", bg=bg)
+        for wdg in [win, box] + list(box.winfo_children()):
+            wdg.bind("<Button-1>", lambda e, v=win: v.destroy())
+        win.after(10000, win.destroy)
+        self._beep()
+        root.update_idletasks()
+        root.wait_window(win)
 
 
 def _parse_only(s):
@@ -522,7 +629,7 @@ class Watcher:
         print(f"[watch] 过滤: {label or '（无，等于全部）'}", file=sys.stderr)
         if self.notify:
             self.notifier = Notifier()
-            print("[watch] 通知: %s" % ("系统气泡 + 提示音（Windows）" if self.notifier.ok else "不可用，仅输出文字"),
+            print("[watch] 通知: %s" % (self.notifier.kind if self.notifier.ok else "不可用，仅输出文字"),
                   file=sys.stderr)
         # 首次：记录当前各库时间戳（如果 --once 或指定 --since 则直接处理一轮）
         if self.once or self.since_ts < int(time.time()) - 1:

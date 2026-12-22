@@ -2,10 +2,10 @@
 name: wxsave
 description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.8.0
+version: 2.8.1
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.8.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.8.1）
 
 ## 这是什么
 
@@ -46,7 +46,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
    - 只私聊（`--only direct`）
    - 只群里 @ 我（`--only mention`）
    - 全部（`--only all`，不推荐）
-3. **要不要弹窗提醒**：只打文字，还是弹系统气泡 + 提示音（`--notify`）？用户说「要有提示/弹出来」就必须带 `--notify`，否则消息只写进 jsonl，用户看不到。
+3. **要不要弹窗提醒**：只打文字，还是弹窗 + 提示音（`--notify`，右下角置顶小窗）？用户说「要有提示/弹出来」就必须带 `--notify`，否则消息只写进 jsonl，用户看不到。
 
 把用户选的那条翻译成 `--only ...` 记住；用户没说时用默认 `direct,mention`。选了会写进 `<out>/watch_state.json`，下次不带 `--only` 沿用上次，不用再问。
 
@@ -100,7 +100,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 ## 盯新消息（watch）
 
 ```bash
-python scripts/wx_reader.py watch --out <out> --interval 1 --notify      # 常驻：只报启动之后的新消息，弹系统气泡+提示音
+python scripts/wx_reader.py watch --out <out> --interval 1 --notify      # 常驻：只报启动之后的新消息，弹窗+提示音
 python scripts/wx_reader.py watch --out <out> --only direct,mention --notify    # 默认：私聊 + 群里 @ 我
 python scripts/wx_reader.py watch --out <out> --only mention --notify   # 只报群里 @ 我
 python scripts/wx_reader.py watch --out <out> --only all                # 全部（群聊每条都报）
@@ -108,7 +108,7 @@ python scripts/wx_reader.py watch --out <out> --once --since "2026-12-21 21:50" 
 python scripts/wx_reader.py watch --out <out> --duration 60 --format text        # 跑 60 秒，纯文本行
 ```
 
-- `--notify`（Windows）：每条报出的消息弹**系统气泡 + 提示音**（Shell_NotifyIconW，不装依赖、不抢焦点；失败自动退化为只打文字）。**不给 `--notify` 就只有后台文字输出，用户看不到任何提示**——用户要「及时提醒」时一定带上。
+- `--notify`（Windows）：每条报出的消息在**屏幕右下角弹置顶小窗 + 提示音**（Tk，10 秒自动关、点一下关，连续多条合并成一个窗；不依赖系统通知设置。系统气泡 API 本机实测不显示，仅作 Tk 不可用时的兜底）。**不给 `--notify` 就只有后台文字输出，用户看不到任何提示**——用户要「及时提醒」时一定带上。
 
 - `--only`：`direct`（私聊）/ `mention`（群里 @ 我）/ `all`（全部），可逗号组合；默认 `direct,mention`。没传就沿用上次存在 `watch_state.json` 里的选择。
 - 「@ 我」怎么认：消息里出现 `@名字` 且后面跟分隔符，名字取自本人昵称、备注，以及 `contact.db` 里各群 `chat_room.ext_buffer` 中的**群昵称**（同一个人在不同群可能叫不同名字）。
@@ -167,7 +167,7 @@ python scripts/wx_reader.py watch --out <out> --duration 60 --format text       
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.8.0 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.8.1 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚自动带署名横幅，**不要删除**。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 转载、衍生、分发须保留本协议全文与仓库链接；基于 wxsave 构建的产品或服务须注明来源；对外托管服务或嵌入商业产品需作者授权（个人与企业内部使用无需授权）。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。
