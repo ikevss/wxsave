@@ -10,8 +10,10 @@
 - 输出：stdout 每行一个 JSON（或 --format text），同时追加到 <out>/watch_events.jsonl；
 - 过滤（--only）：默认只报重要消息 = 私聊 + 群里 @ 本人（@ 检测用本人在各群的群昵称）；
   --only all 才全报；--only direct / mention 可只取一类。选择会记进 watch_state.json，下次不用重输。
+- --notify（Windows）：每条报出的消息弹一个系统气泡 + 提示音；只用系统 API，不装依赖。
 """
 
+import ctypes
 import datetime
 import glob
 import hashlib
@@ -24,6 +26,126 @@ import time
 import wxr_lib as L
 
 ONLY_ALL = ("all", "direct", "mention")
+
+
+class Notifier:
+    """Windows 气泡通知（Shell_NotifyIconW）：不装依赖、不弹窗抢焦点。
+
+    失败就静默退化（只打印一行到 stderr），不影响 watch 本身。
+    """
+
+    WM_USER = 0x0400
+    NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
+    NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO, NIF_STATE = 0x1, 0x2, 0x4, 0x10, 0x8
+    NIS_HIDDEN = 0x1
+    NIIF_INFO = 0x1
+
+    def __init__(self):
+        self.ok = False
+        self.hwnd = 0
+        self.nid = None
+        try:
+            if os.name != "nt":
+                return
+            import ctypes.wintypes as wt
+            self.wt = wt
+            u = self.u = ctypes.windll.user32
+            s = self.s = ctypes.windll.shell32
+            k = ctypes.windll.kernel32
+            self._wndproc_t = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+            self._wndproc = self._wndproc_t(lambda h, m, w, l: u.DefWindowProcW(h, m, w, l))
+            u.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+            u.DefWindowProcW.restype = ctypes.c_ssize_t
+
+            class WNDCLASSW(ctypes.Structure):
+                _fields_ = [("style", wt.UINT), ("lpfnWndProc", self._wndproc_t), ("cbClsExtra", ctypes.c_int),
+                            ("cbWndExtra", ctypes.c_int), ("hInstance", wt.HINSTANCE), ("hIcon", wt.HICON),
+                            ("hCursor", wt.HICON), ("hbrBackground", wt.HBRUSH), ("lpszMenuName", wt.LPCWSTR),
+                            ("lpszClassName", wt.LPCWSTR)]
+
+            class NOTIFYICONDATAW(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", wt.DWORD), ("hWnd", wt.HWND), ("uID", wt.UINT), ("uFlags", wt.UINT),
+                    ("uCallbackMessage", wt.UINT), ("hIcon", wt.HICON),
+                    ("szTip", wt.WCHAR * 128), ("dwState", wt.DWORD), ("dwStateMask", wt.DWORD),
+                    ("szInfo", wt.WCHAR * 256), ("uTimeoutOrVersion", wt.UINT),
+                    ("szInfoTitle", wt.WCHAR * 64), ("dwInfoFlags", wt.DWORD),
+                    ("guidItem", ctypes.c_byte * 16), ("hBalloonIcon", wt.HICON),
+                ]
+
+            self._NID = NOTIFYICONDATAW
+            hinst = k.GetModuleHandleW(None)
+            k.GetModuleHandleW.argtypes = [wt.LPCWSTR]
+            k.GetModuleHandleW.restype = wt.HMODULE
+            hinst = k.GetModuleHandleW(None)
+            cls = "WxsaveWatchNotify"
+            wc = WNDCLASSW()
+            wc.lpfnWndProc = self._wndproc
+            wc.hInstance = hinst
+            wc.lpszClassName = cls
+            u.RegisterClassW(ctypes.byref(wc))
+            u.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, ctypes.c_int, ctypes.c_int,
+                                          ctypes.c_int, ctypes.c_int, wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
+            u.CreateWindowExW.restype = wt.HWND
+            hwnd = u.CreateWindowExW(0, cls, "wxsave", 0, 0, 0, 0, 0, 0, 0, hinst, None)
+            if not hwnd:
+                return
+            self.hwnd = hwnd
+            u.LoadIconW.argtypes = [wt.HINSTANCE, wt.LPCWSTR]
+            u.LoadIconW.restype = wt.HICON
+            nid = NOTIFYICONDATAW()
+            nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+            nid.hWnd = hwnd
+            nid.uID = 1
+            nid.uFlags = self.NIF_ICON | self.NIF_TIP | self.NIF_MESSAGE | self.NIF_STATE
+            nid.uCallbackMessage = self.WM_USER + 1
+            nid.hIcon = u.LoadIconW(0, ctypes.cast(32516, wt.LPCWSTR))  # IDI_INFORMATION
+            nid.szTip = "wxsave watch"
+            nid.dwState = self.NIS_HIDDEN
+            nid.dwStateMask = self.NIS_HIDDEN
+            s.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+            s.Shell_NotifyIconW.restype = wt.BOOL
+            if not s.Shell_NotifyIconW(self.NIM_ADD, ctypes.byref(nid)):
+                return
+            self.nid = nid
+            self.ok = True
+        except Exception as e:
+            print(f"[watch] 系统通知初始化失败，只输出文字: {e}", file=sys.stderr)
+
+    def show(self, title, body):
+        if not self.ok:
+            return
+        try:
+            nid = self.nid
+            nid.uFlags = self.NIF_INFO
+            nid.szInfoTitle = (title or "")[:60]
+            nid.szInfo = (body or "")[:240]
+            nid.dwInfoFlags = self.NIIF_INFO
+            self.s.Shell_NotifyIconW(self.NIM_MODIFY, ctypes.byref(nid))
+            try:
+                import winsound
+                winsound.MessageBeep(0x00000040)  # MB_ICONASTERISK
+            except Exception:
+                pass
+            # 推一会儿窗口消息，让气泡回调/关闭事件能处理
+            wt = self.wt
+            msg = wt.MSG()
+            t0 = time.time()
+            while time.time() - t0 < 0.12:
+                while self.u.PeekMessageW(ctypes.byref(msg), 0, 0, 0, 1):
+                    self.u.TranslateMessage(ctypes.byref(msg))
+                    self.u.DispatchMessageW(ctypes.byref(msg))
+                time.sleep(0.03)
+        except Exception:
+            pass
+
+    def close(self):
+        if self.ok:
+            try:
+                self.s.Shell_NotifyIconW(self.NIM_DELETE, ctypes.byref(self.nid))
+            except Exception:
+                pass
+            self.ok = False
 
 
 def _parse_only(s):
@@ -58,7 +180,7 @@ def _parse_since(s):
 
 class Watcher:
     def __init__(self, db_storage, keys, out_dir, interval=1.0, since=None,
-                 once=False, duration=0, fmt="json", only=None):
+                 once=False, duration=0, fmt="json", only=None, notify=False):
         self.db_storage = db_storage
         self.keys = keys
         self.out_dir = out_dir
@@ -80,6 +202,8 @@ class Watcher:
         self.self_names = set()  # 本人昵称 + 各群群昵称（用于判断 @ 我）
         self.only_arg = only
         self.only = _parse_only(only)
+        self.notify = bool(notify)
+        self.notifier = None
         acct_dir = os.path.basename(os.path.dirname(os.path.abspath(db_storage)))
         m = re.match(r"^(wxid_[0-9A-Za-z]+)", acct_dir) or re.match(r"^([0-9A-Za-z-]+)", acct_dir)
         self.account = m.group(1) if m else acct_dir
@@ -362,6 +486,9 @@ class Watcher:
                     f.write(line + "\n")
             except Exception:
                 pass
+            if self.notifier:
+                body = ("%s: %s" % (ev["sender"], ev["text"])) if ev["sender"] else ev["text"]
+                self.notifier.show("wxsave · " + ev["chat"], body.replace("\n", " "))
 
     # ---------------------------------------------------------------- 主循环
     def _cycle(self, force=False):
@@ -393,10 +520,16 @@ class Watcher:
         label = "全部" if "all" in self.only else "+".join(
             x for x in ("direct", "mention") if x in self.only)
         print(f"[watch] 过滤: {label or '（无，等于全部）'}", file=sys.stderr)
+        if self.notify:
+            self.notifier = Notifier()
+            print("[watch] 通知: %s" % ("系统气泡 + 提示音（Windows）" if self.notifier.ok else "不可用，仅输出文字"),
+                  file=sys.stderr)
         # 首次：记录当前各库时间戳（如果 --once 或指定 --since 则直接处理一轮）
         if self.once or self.since_ts < int(time.time()) - 1:
             self._cycle(force=True)
             if self.once:
+                if self.notifier:
+                    self.notifier.close()
                 return
         else:
             for path in self._db_list():
@@ -421,11 +554,13 @@ class Watcher:
             print("\n[watch] 已停止", file=sys.stderr)
         finally:
             self._save_state()
+            if self.notifier:
+                self.notifier.close()
 
 
 def run_watch(db_storage, keys, out_dir, interval=1.0, since=None, once=False,
-              duration=0, fmt="json", only=None):
+              duration=0, fmt="json", only=None, notify=False):
     w = Watcher(db_storage, keys, out_dir, interval=interval, since=since,
-                once=once, duration=duration, fmt=fmt, only=only)
+                once=once, duration=duration, fmt=fmt, only=only, notify=notify)
     w.run()
     return w
