@@ -1,11 +1,11 @@
 ---
 name: wxsave
-description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
+description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.8.1
+version: 2.9.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.8.1）
+# wxsave — 读取 wx 本地沟通上下文（v2.9.0）
 
 ## 这是什么
 
@@ -33,7 +33,7 @@ python scripts/wx_reader.py detect                        # 账号 + db_storage 
 python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1–7 步）
 ```
 
-`all` 默认输出 `./wechat-contacts`，依次：① 发现账号（记录 wx 版本）② 获取凭据 ③ 打开本地库+WAL ④ 导出 CSV ⑤ 按会话归档 ⑥ 看板 ⑦ 隐私扫描。
+`all` 默认输出 `./wechat-contacts`，依次：① 发现账号（记录 wx 版本）② 获取凭据 ③ 打开本地库+WAL ④ 导出 CSV ⑤ 按会话归档 ⑥ 看板 ⑦ 隐私扫描 ⑧ 建搜索索引（单文件 SQLite + FTS5）。
 
 ## 装好后先问用户两件事（只问一次，别自作主张开常驻）
 
@@ -66,10 +66,11 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 | `voice-wav` | 最近 N 条语音解码成 WAV（仅解码，不识字） |
 | `media-key` | 从 MMKV 派生图片凭据 → `media_key.json` |
 | `media-decrypt` | 恢复最近 N 张 `.dat` 原图（V2/V0 → jpg/png/gif/webp；wxgf 原样落盘） |
-| `search` | 归档里搜消息/发送人/会话名（`--query`，`--limit`） |
+| `search` | 归档里搜消息/发送人/会话名（`--query`，`--limit`；可选 `--chat` / `--sender` / `--since` / `--until`；有索引走索引，没索引逐条扫） |
+| `index` | 把归档压成**单文件 SQLite + FTS5 索引** `<out>/index/messages.db`（search 秒查；归档更新后重跑即整库重建） |
 | `archive-status` | 多账号归档清单 + 新鲜度（新鲜/稍旧/过期） |
 | `watch` | **盯新消息**（轮询本地库，只读）：每来一条新消息打一行；常驻用 `--interval 1`，回补用 `--once --since "YYYY-MM-DD HH:MM"`；`--only` 控制报哪些（默认私聊+群里@我） |
-| `all` | 一条龙；可选 `--no-archive` / `--no-dashboard` / `--no-privacy` / `--top N` |
+| `all` | 一条龙；可选 `--no-archive` / `--no-dashboard` / `--no-privacy` / `--no-index` / `--top N` |
 | `version` | 查看版本 / 检查 GitHub 更新（`version --check-update`） |
 
 通用参数：`--workdir`（默认 `~/.wxsave`，可用环境变量 `WXSAVE_WORKDIR` 覆盖）、`--account`、`--db-storage`、`--out`、`--keys-file <外部凭据>`（跳过自动获取，Mac 扫不到时的兜底）。
@@ -94,8 +95,22 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 - 10 个 CSV：`contacts.csv` / `sessions_active.csv` / `messages.csv` / `moments.csv` / `favorites.csv` / `files.csv` / `voice.csv` / `search.csv` / `friend_requests.csv` / `heads.csv`
 - `summary.json`（含 `wechat_version` / `platform` / counts）、`report.html`
 - `archive/<account>/有聊天记录/<会话名>_<短id>.md|json` + `_summary.json` + `_classification.json` + `_account_info.json`
+- `index/messages.db`（messages/chats 表 + messages_fts 虚表 + meta；全量分析可直接用 SQL 查它，比逐个读 JSON 快）
 - `dashboard.html`、`privacy_report.html / .json`、`media_key.json`、`media_decrypted/`（导出的原图）
 - `watch` 产物：`<out>/watch_events.jsonl`（每行一条事件）、`<out>/watch_state.json`（每个会话的已读水位，重启不重复）、`<out>/watch_cache/`（明文缓存）
+
+## 搜索与索引（index / search）
+
+```bash
+python scripts/wx_reader.py index                        # 从归档重建 <out>/index/messages.db
+python scripts/wx_reader.py search --query "发票" --chat "XD交流群" --since 2026-12-01
+```
+
+- `index/messages.db` 是**单文件 SQLite**：`messages`（chat_id/chat/sender/ts/time/type/text）、`chats`（每会话条数与首尾时间）、`messages_fts`（FTS5 trigram 全文索引）、`meta`（built_at / archive_generated_at）。全量统计、排行、按人分析**直接写 SQL 查它**，比逐个读归档 JSON 快得多；不需要向量索引。
+- 实测（demo 43,185 条 / 103 会话）：建索引 2.6 秒、19.2 MB；4 字以上中文/英文查询走 trigram **毫秒级**（如 superIR 5ms）；1–2 字（如「报销」「发票」）trigram 用不上，自动退回 LIKE 扫描（结果一致，全量 95 万条时约秒级）。
+- `search` 自动选路：索引存在且 `archive_generated_at == 归档 _summary.generated_at` 才用；缺失/过期则退回逐条扫并提示重跑 `index`。`--no-index` 可强制扫描。
+- 过滤：`--chat`（会话名或群 id 片段）、`--sender`、`--since` / `--until`（YYYY-MM-DD）。
+- 归档更新后整库重建（临时文件 + 原子替换），不用手工删旧库。
 
 ## 盯新消息（watch）
 
@@ -167,7 +182,7 @@ python scripts/wx_reader.py watch --out <out> --duration 60 --format text       
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.8.1 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.9.0 · **许可**：wxsave License（Apache-2.0 + 附加条款：个人与企业内部使用免费 · 保留署名 · 对外托管/嵌入商业产品需授权）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚自动带署名横幅，**不要删除**。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 转载、衍生、分发须保留本协议全文与仓库链接；基于 wxsave 构建的产品或服务须注明来源；对外托管服务或嵌入商业产品需作者授权（个人与企业内部使用无需授权）。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。

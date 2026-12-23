@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.8.1** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.9.0** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -60,7 +60,7 @@ python scripts/wx_reader.py doctor     # 自检：微信版本、支持度、账
 python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 ```
 
-`all` 一条命令走完七步：找到账号 → 接入 → 读取（含最新消息）→ 导出 → 按人归档 → 看板 → 隐私扫描。
+`all` 一条命令走完八步：找到账号 → 接入 → 读取（含最新消息）→ 导出 → 按人归档 → 看板 → 隐私扫描 → 建搜索索引。
 
 ## 真实界面
 
@@ -95,7 +95,8 @@ python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 ```bash
 python scripts/wx_reader.py archive         # 按会话导出 MD+JSON + 索引
 python scripts/wx_reader.py dashboard       # 单文件看板
-python scripts/wx_reader.py search --query "关键词"   # 归档里秒级检索
+python scripts/wx_reader.py index                          # 建单文件 SQLite+FTS5 索引（全量分析直接 SQL 查它）
+python scripts/wx_reader.py search --query "关键词"   # 走索引毫秒级检索（--chat/--sender/--since 可过滤）
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度
 python scripts/wx_reader.py watch --interval 1 --notify  # 常驻盯新消息：默认只报私聊 + 群里@我，弹窗+提示音
 python scripts/wx_reader.py watch --only direct          # 只报私聊（--only mention 只报群里@我，all 全报）

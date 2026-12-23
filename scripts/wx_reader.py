@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -337,14 +338,50 @@ def cmd_media_decrypt(args):
     print("输出:", dst)
 
 
+def cmd_index(args):
+    import wxr_index as IX
+    w = _workdir(args)
+    out = _out(args)
+    acct = _acct(args, w)
+    arch = os.path.abspath(os.path.expanduser(args.archive)) if args.archive else os.path.join(out, "archive", acct)
+    db = os.path.abspath(os.path.expanduser(args.db)) if args.db else IX.default_db(out)
+    _print_header("建搜索索引（单文件 SQLite + FTS5）")
+    print("归档:", arch)
+    print("索引:", db)
+    st = IX.build_index(arch, db)
+    print("提示：之后 search 会自动走索引；归档更新后重跑一次 index 即可（整库重建）。")
+
+
 def cmd_search(args):
+    import wxr_index as IX
     w = _workdir(args)
     out = _out(args)
     acct = _acct(args, w)
     arch = os.path.join(out, "archive", acct)
     if not os.path.isdir(arch):
         raise SystemExit("归档目录不存在: " + arch + "（先跑 archive/all）")
-    summ = json.load(open(os.path.join(arch, "_summary.json"), encoding="utf-8"))
+    summ_path = os.path.join(arch, "_summary.json")
+    summ = json.load(open(summ_path, encoding="utf-8"))
+
+    # 有索引就走索引（快）；索引缺失/过期才退回逐条扫归档
+    db = IX.default_db(out)
+    if not args.no_index:
+        st = IX.index_status(db, summ.get("generated_at"))
+        if st == "ok":
+            t0 = time.time()
+            rows, total, mode = IX.search_index(
+                db, args.query, chat=args.chat, sender=args.sender,
+                since=args.since, until=args.until, limit=args.limit)
+            print(f"搜「{args.query}」— 命中 {total:,} 条（显示最新 {min(args.limit, len(rows))} 条）"
+                  f" · 索引 {mode} · {int((time.time() - t0) * 1000)}ms")
+            for tm, chat, snd, txt in rows:
+                print(f"[{str(tm)[:16]}] {chat} | {snd}: {str(txt).replace(chr(10), ' ')[:160]}")
+            return
+        if st == "stale":
+            print("（索引比归档旧，本次退回逐条扫；重跑 `index` 后可走索引）")
+        elif st == "missing":
+            print("（还没有索引，本次逐条扫归档；跑 `index` 后会快很多）")
+
     q = args.query.lower()
     hits = []
     scanned = 0
@@ -486,6 +523,18 @@ def cmd_all(args):
         s.setdefault("counts", {})
         s["counts"]["privacy_hits"] = hits
 
+    if not getattr(args, "no_index", False) and os.path.exists(os.path.join(arch_dir, "_summary.json")):
+        _print_header("⑧ 建搜索索引（SQLite + FTS5）")
+        try:
+            import wxr_index as IX
+            ires = IX.build_index(arch_dir, IX.default_db(out))
+            print("索引文件:", ires["db"], f"({ires['size_mb']} MB)")
+            s.setdefault("counts", {})
+            s["counts"]["index_messages"] = ires["messages"]
+            s["counts"]["index_size_mb"] = ires["size_mb"]
+        except Exception as e:
+            print("索引失败（不影响其他产物）:", e)
+
     json.dump(s, open(os.path.join(out, "summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print("\n完成。输出目录:", out)
     print("报告:", os.path.join(out, "report.html"))
@@ -595,11 +644,22 @@ def build_parser():
     p.add_argument("--refresh-key", action="store_true")
     p.set_defaults(fn=cmd_media_decrypt)
 
-    p = sub.add_parser("search", help="在归档里搜消息/发送人/会话名")
+    p = sub.add_parser("search", help="在归档里搜消息/发送人/会话名（有索引走索引，没索引逐条扫）")
     _common(p, wd)
     p.add_argument("--query", required=True)
     p.add_argument("--limit", type=int, default=30)
+    p.add_argument("--chat", default=None, help="限定会话名/群 id 片段（可选）")
+    p.add_argument("--sender", default=None, help="限定发送人片段（可选）")
+    p.add_argument("--since", default=None, help="起始时间 YYYY-MM-DD（可选）")
+    p.add_argument("--until", default=None, help="截止时间 YYYY-MM-DD（可选）")
+    p.add_argument("--no-index", action="store_true", help="强制逐条扫归档，不用索引")
     p.set_defaults(fn=cmd_search)
+
+    p = sub.add_parser("index", help="把归档压成单文件 SQLite + FTS5 索引（search 秒查）")
+    _common(p, wd)
+    p.add_argument("--archive", default=None, help="归档目录（默认 <out>/archive/<account>）")
+    p.add_argument("--db", default=None, help="索引文件路径（默认 <out>/index/messages.db）")
+    p.set_defaults(fn=cmd_index)
 
     p = sub.add_parser("archive-status", help="多账号归档清单 + 新鲜度")
     _common(p, wd)
@@ -626,6 +686,7 @@ def build_parser():
     p.add_argument("--no-archive", action="store_true")
     p.add_argument("--no-dashboard", action="store_true")
     p.add_argument("--no-privacy", action="store_true")
+    p.add_argument("--no-index", action="store_true", help="跳过 ⑧ 建搜索索引")
     p.add_argument("--top", type=int, default=60)
     p.set_defaults(fn=cmd_all)
 
