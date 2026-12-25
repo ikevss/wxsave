@@ -7,15 +7,15 @@
 
 **只读、不上传、不改动你的微信。**
 
-> 许可 **wxsave License**（Apache-2.0 + 附加条款）：个人与企业**内部使用免费**；转载保留署名；对外托管服务或嵌入商业产品需授权。详见 [LICENSE](LICENSE)。
+> 许可 **MIT**：随便用、随便改、商用也行，唯一要求是保留版权声明。详见 [LICENSE](LICENSE)。
 
 ![产品效果示意](docs/assets/product-hero.png)
 <p align="center">产品效果示意图（AI 生成）。下方为真实界面的脱敏截图。</p>
 
 ## 品牌与版本
 
-- 当前版本 **v2.9.1** · 许可 **wxsave License（Apache-2.0）** · 仓库 `https://github.com/ikevss/wxsave`
-- CLI 与所有产出的网页（报告 / 看板 / 隐私报告）都自动带署名横幅：技能名、版本、仓库、许可、数据仅本机。**请勿删除**。
+- 当前版本 **v2.10.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
+- CLI 与所有产出的网页（报告 / 看板 / 隐私报告）默认带署名横幅：技能名、版本、仓库、许可、数据仅本机（默认行为，不强制保留）。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
 
@@ -140,13 +140,12 @@ python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Wind
 
 ## 许可
 
-**wxsave License = Apache-2.0 + 附加条款**：
+**MIT** —— 最宽松的开源许可，可自由使用、复制、修改、合并、发布、分发、再许可和销售：
 
-- **免费**：个人使用、企业/组织/团队内部使用（自建、内部工具、给自己的 AI 助手接入）
-- **需授权**：把 wxsave 做成对外托管服务/在线平台，或嵌入对外销售的商业产品（官网仓库联系作者）
-- **必须做**：转载/分发保留协议全文与仓库链接；基于 wxsave 构建的产品注明「基于 wxsave 构建」；产出 HTML 的署名横幅不得删除
-
-详见 [LICENSE](LICENSE)。`scripts/vendor/` 内第三方工具各自许可见 [scripts/vendor/LICENSES.md](scripts/vendor/LICENSES.md)，不因本协议改变。
+- **都能用**：个人、企业内部、商业产品、对外托管平台，均无需授权、无需付费
+- **唯一要求**：分发时保留 [LICENSE](LICENSE) 中的版权声明与许可全文
+- **署名**：产出 HTML 默认带署名横幅（属默认行为，可以移除）；注明来源是礼貌不是义务
+- `scripts/vendor/` 内第三方工具各自许可见 [scripts/vendor/LICENSES.md](scripts/vendor/LICENSES.md)，不受本许可影响
 
 ## 致谢
 
