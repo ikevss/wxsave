@@ -2,10 +2,10 @@
 name: wxsave
 description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息、用 extract 提取图片文字/语音转文字/文件正文。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「看图里的字/语音转文字/文件内容/图片识别」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.12.0
+version: 2.12.1
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.12.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.12.1）
 
 ## 这是什么
 
@@ -174,6 +174,7 @@ curl -L -o ~/.wxsave/models/sense-voice-int8/tokens.txt \
 pip install pypdf python-docx openpyxl python-pptx xlrd   # 文件正文（缺哪个少解析哪种格式）
 ```
 
+- **网页里怎么看**：跑一次 `extract --days 7`（或更久），再开 `serve`，聊天记录里语音/文件/图片的提取结果就拼在消息正文后面（完整文字和状态仍在接口的 `extract` 字段 / `content.db`）；关键词搜索同时匹配消息原文与提取文字。提取是离线批处理，新来的消息要再跑一次 `extract` 才会出现在网页上。
 - **做了什么**
   - 图片（type 3）：用 `hardlink.db` 的 md5 定位本地 `.dat` → `wxr_media` 解密（V2/V0）→ 本地 RapidOCR 提文字；原图没缓存时退回缩略图 `_t.dat`；与本机已有原图按「缩略图宽高比例 + 时间」配对，避免同秒多图配错。
   - 语音（type 34）：从 `media_*.db` 的 `VoiceInfo` 取语音（SILK_V3 用 vendor 解码器；新版 `#!OPUS_RAW_V1` 用 PyAV 解）→ 转 16k → 本地 SenseVoice 转文字（中文、可中英混）。
@@ -199,7 +200,7 @@ python scripts/wx_reader.py serve --out <out> --no-live           # 只看已有
 python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面目录>   # 指定索引/界面
 ```
 
-- 打开网址就能用：**总览**（消息趋势/类型/最近会话）、**数据分析**（全量统计：每日/时段/类型/高频词）、**关系**（选私聊或群，看事实小结、每日消息量、回复等待、7×24 热力、词云、接话网络、时间线）、**聊天记录**（按会话翻、关键词搜索、时间筛选、分页、导出 CSV）、**联系人 / 群聊 / 会话**。
+- 打开网址就能用：**总览**（消息趋势/类型/最近会话）、**数据分析**（全量统计：每日/时段/类型/高频词）、**关系**（选私聊或群，看事实小结、每日消息量、回复等待、7×24 热力、词云、接话网络、时间线）、**聊天记录**（按会话翻、关键词搜索、时间筛选、分页、导出 CSV；跑过 `extract` 后，语音消息直接显示「转写：…」、文件消息显示「[文件正文·共 N 字] 摘要」、图片显示「[图片文字] …」，搜索也能搜到这些提取文字）、**联系人 / 群聊 / 会话**。
 - 数据来源：`<out>/index/messages.db`（缺失/过期会自动先重建）+ `<out>/contacts.csv`；新消息不会改你的 CSV，只进索引库。
 - **实时追新**（默认开）：后台复用 `watch` 的只读轮询（`--live-interval` 秒，默认 1），新消息直接进索引库；页面每 2.5 秒问一次服务，有新消息自动刷新，右下角提示「有新消息，已刷新」。需要 `<workdir>/keys.json` 且微信在运行；缺凭据时服务照常起，只是不追新（页面上显示「已连接」而非「已连接 · 实时」）。
 - 依赖只有 Python 标准库；界面已随技能打包在 `scripts/vendor/chatlog-web/`（Vue 构建产物，4.9MB），**不需要 Node，不联网**。界面改自 chatlog-web（Apache-2.0，署名与源码补丁见该目录 `LICENSE.chatlog-web` / `PATCHES.md` / `src-patches/`）。
@@ -245,7 +246,7 @@ python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面�
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.12.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.12.1 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚默认带署名横幅（可移除，不强制）。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 许可 MIT：无需授权、无需付费，商用与对外托管皆可；分发时保留 `LICENSE` 的版权声明与许可全文即可。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。

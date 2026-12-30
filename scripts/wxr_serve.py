@@ -150,6 +150,48 @@ def _pairs(seq):
         yield seq[i], seq[i + 1]
 
 
+# ---------------------------------------------------------------- 提取结果展示
+
+def _short_line(text: str, n: int):
+    s = re.sub(r"\s+", " ", (text or "")).strip()
+    return s[:n] + ("…" if len(s) > n else "")
+
+
+def _decorate_content(orig: str, ex):
+    """把 content.db 里的提取结果（语音转写 / 文件正文 / 图片文字）接到消息正文后面，
+    让网页聊天记录直接能看到（不依赖前端改动）。原文与完整提取结果仍在 extract 字段里。"""
+    if not ex:
+        return orig or ""
+    orig = orig or ""
+    kind = ex.get("kind") or ""
+    st = ex.get("status") or ""
+    text = (ex.get("text") or "").strip()
+    if kind == "voice":
+        if st == "ok" and text:
+            return (orig or "[语音]") + "\n转写：" + text
+        hints = {"no_speech": "（未识别到说话内容）", "no_audio": "（本机没有语音数据）",
+                 "no_asr": "（未转写：缺语音识别模型）", "no_decoder": "（未转写：缺解码器）",
+                 "no_opus_decoder": "（未转写：缺 OPUS 解码组件）", "decode_error": "（未转写：解码失败）",
+                 "asr_error": "（未转写：识别出错）"}
+        h = hints.get(st)
+        return (orig + "\n" + h) if h else orig
+    if kind == "file":
+        if st == "ok" and text:
+            return orig + "\n[文件正文·共 %d 字] %s" % (len(text), _short_line(text, 400))
+        hints = {"file_missing": "（本机没有这个文件，未读正文）", "pdf_no_text": "（PDF 无文字层，未读到正文）",
+                 "pdf_encrypted": "（PDF 已加密，未读正文）", "unsupported": "（该格式暂不支持读正文）",
+                 "error": "（读正文时出错）", "no_extract": "（未读正文）"}
+        h = hints.get(st)
+        return (orig + "\n" + h) if h else orig
+    if kind == "image":
+        if st == "ok" and text:
+            return (orig or "[图片]") + "\n[图片文字] " + _short_line(text, 160)
+        if st == "thumb_only":
+            return (orig or "[图片]") + "\n（仅缩略图，文字未识别）"
+        return orig
+    return orig
+
+
 # ---------------------------------------------------------------- 数据仓
 
 class Store:
@@ -182,6 +224,11 @@ class Store:
         con = sqlite3.connect(self.db, timeout=8)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA busy_timeout=8000")
+        if os.path.isfile(self.content_db):
+            try:
+                con.execute("ATTACH DATABASE ? AS cdb", (self.content_db,))
+            except Exception:
+                pass
         return con
 
     def _load_contacts(self):
@@ -281,14 +328,25 @@ class Store:
         kw = (keyword or "").strip()
         if kw:
             terms = kw.split()
+            like = "%" + kw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            has_cdb = os.path.isfile(self.content_db)
+            ext_cond = (" OR EXISTS (SELECT 1 FROM cdb.contents c WHERE c.chat_id = m.chat_id "
+                        "AND c.local_id = m.local_id AND c.text LIKE ? ESCAPE '\\')")
             if terms and all(len(t) >= 3 for t in terms):
                 match = " AND ".join('"' + t.replace('"', '""') + '"' for t in terms)
-                conds.append("m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
-                params.append(match)
+                if has_cdb:
+                    conds.append("(m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)" + ext_cond + ")")
+                    params += [match, like]
+                else:
+                    conds.append("m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
+                    params.append(match)
             else:
-                like = "%" + kw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-                conds.append("m.text LIKE ? ESCAPE '\\'")
-                params.append(like)
+                if has_cdb:
+                    conds.append("(m.text LIKE ? ESCAPE '\\'" + ext_cond + ")")
+                    params += [like, like]
+                else:
+                    conds.append("m.text LIKE ? ESCAPE '\\'")
+                    params.append(like)
         ts_from, ts_to = _parse_time_param(time_range)
         if ts_from:
             conds.append("m.ts >= ?")
@@ -309,14 +367,15 @@ class Store:
         out = []
         for r in rows:
             sender = r["sender"] or ""
+            ex = ex_map.get((r["chat_id"], r["local_id"]))
             item = {
                 "id": r["id"], "seq": r["id"], "localId": r["local_id"],
                 "senderId": "", "senderName": sender or "未知发送者",
-                "sender": sender, "time": _iso(r["ts"]), "content": r["text"] or "",
+                "sender": sender, "time": _iso(r["ts"]),
+                "content": _decorate_content(r["text"] or "", ex),
                 "type": r["type"] or "文本", "talkerId": r["chat_id"], "talkerName": r["chat"] or r["chat_id"],
                 "isSelf": sender == "我",
             }
-            ex = ex_map.get((r["chat_id"], r["local_id"]))
             if ex:
                 item["extract"] = ex
             out.append(item)
