@@ -2,7 +2,7 @@
 """wxr_send — 发微信消息（可选高风险能力，AI 可直接调用的封装）
 
 做什么：
-- 通过 wechatbot-new-debug 里的 wechatauto-replica（模拟界面操作）给指定会话发文本消息；
+- 通过 wechatbot-new-debug 里的 wechatauto-replica（模拟界面操作）给指定会话发 文本 / 图片 / 文件；
   支持 文件传输助手 / 联系人 / 群聊（按会话显示名、备注、群名，或 wxid / xxx@chatroom 解析后定位）。
 - 给 CLI（wx_reader.py send）、serve 的 POST /api/v1/send、以及 Python 直接调用共用。
 
@@ -31,6 +31,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRIDGE = os.path.join(HERE, "wxr_send_rpa.py")
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+MAX_FILE_BYTES = 200 * 1024 * 1024
 
 
 def _now():
@@ -109,11 +112,13 @@ def _log(workdir: str, entry: dict):
         pass
 
 
-def send_message(out_dir: str, workdir: str, to: str, text: str,
-                 yes: bool = False, verify: bool | None = None, dry_run: bool = False) -> dict:
-    """发送一条文本消息。yes=False 或 dry_run=True 时只预演，不真正发送。返回 dict。
+def send_message(out_dir: str, workdir: str, to: str, text: str = "",
+                 yes: bool = False, verify: bool | None = None, dry_run: bool = False,
+                 image: str | None = None, file: str | None = None) -> dict:
+    """发送一条消息：文本(text) / 图片(image=本地图片路径) / 文件(file=本地文件路径)。
+    yes=False 或 dry_run=True 时只预演，不真正发送。返回 dict。
 
-    ok=True 才代表已发送（verify=True 时还代表数据库回读确认）。
+    ok=True 才代表界面已操作发送（verify=True 时还代表数据库回读确认）。
     """
     out_dir = os.path.abspath(out_dir) if out_dir else ""
     workdir = os.path.abspath(workdir) if workdir else os.path.expanduser("~/.wxsave")
@@ -124,24 +129,59 @@ def send_message(out_dir: str, workdir: str, to: str, text: str,
         # 默认不回读：wechatauto 自带的 DB 回读在本机微信 4.2 上会因 WAL 合并失败误判
         # （实测消息已落库但报“数据库未确认”）；需要确认可用 wxr_watch / chatlog 核对
         verify = bool(cfg.get("verify", False))
+    # 内容类型：三选一（text / image / file）
+    kind, att_path = "text", ""
+    chosen = [x for x in (text.strip(), image, file) if x]
+    if len(chosen) != 1:
+        return {"time": _now(), "ok": False, "status": "参数错误",
+                "message": "内容只能三选一：text / image / file"}
+    if image:
+        kind, att_path = "image", os.path.abspath(os.path.expanduser(image))
+    elif file:
+        kind, att_path = "file", os.path.abspath(os.path.expanduser(file))
     base = {
-        "time": _now(), "target_input": to, "text_len": len(text),
-        "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
-        "text_preview": text[:60], "verify": bool(verify),
+        "time": _now(), "kind": kind, "target_input": to,
+        "text_len": len(text) if kind == "text" else 0,
+        "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16] if kind == "text" else "",
+        "text_preview": text[:60] if kind == "text" else "",
+        "verify": bool(verify),
     }
     if not to:
         return {**base, "ok": False, "status": "参数错误", "message": "缺少目标会话 --to"}
-    if not text.strip():
-        return {**base, "ok": False, "status": "参数错误", "message": "消息内容不能为空"}
+    if kind == "text":
+        if not text.strip():
+            return {**base, "ok": False, "status": "参数错误", "message": "消息内容不能为空"}
+        if len(text) > 4000:
+            return {**base, "ok": False, "status": "参数错误",
+                    "message": "消息太长（%d 字），建议拆成多条或先和用户确认" % len(text)}
+    else:
+        if not os.path.isfile(att_path):
+            return {**base, "ok": False, "status": "参数错误", "message": "%s不存在：%s" % ("图片" if kind == "image" else "文件", att_path)}
+        sz = os.path.getsize(att_path)
+        name = os.path.basename(att_path)
+        if sz <= 0:
+            return {**base, "ok": False, "status": "参数错误", "message": "文件是空的：%s" % name}
+        if kind == "image":
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in IMAGE_EXTS:
+                return {**base, "ok": False, "status": "参数错误",
+                        "message": "图片只支持 %s；其它格式请用 --file" % "/".join(sorted(IMAGE_EXTS))}
+            if sz > MAX_IMAGE_BYTES:
+                return {**base, "ok": False, "status": "参数错误",
+                        "message": "图片超过 20MB（%.1fMB），请压缩后再发" % (sz / 1048576.0)}
+        elif sz > MAX_FILE_BYTES:
+            return {**base, "ok": False, "status": "参数错误", "message": "文件超过 200MB，不建议通过界面粘贴发送"}
+        base.update({"file_name": name, "file_size": sz, "file_ext": os.path.splitext(name)[1].lower()})
     resolved = resolve_target(to, out_dir, workdir)
     base["target"] = resolved
     ok_allow, why = _check_allow(cfg, to, resolved)
     if not ok_allow:
         return {**base, "ok": False, "status": "被白名单拦截", "message": why}
     if dry_run or not yes:
+        what = "文本「%s」" % text[:30] if kind == "text" else ("%s「%s」%.1fKB" % ("图片" if kind == "image" else "文件", base.get("file_name"), (base.get("file_size") or 0) / 1024.0))
         return {**base, "ok": False, "status": "需确认", "dry_run": True,
-                "message": "预演：未发送。确认要发给「%s」请加 --yes（或 yes=True）；"
-                           "会占前台约 1–3 秒，有微信风控风险，聊天内容只在本机。" % resolved,
+                "message": "预演：未发送。确认要把%s发给「%s」请加 --yes（或 yes=True / confirm:true）；"
+                           "会占前台约 1–3 秒，有微信风控风险，内容只在本机。" % (what, resolved),
                 "hint": "CLI 加 --yes；HTTP 传 confirm:true；Python 传 yes=True"}
     app_dir = cfg.get("app_dir") or ""
     py = cfg.get("python") or ""
@@ -159,8 +199,6 @@ def send_message(out_dir: str, workdir: str, to: str, text: str,
         return {**base, "ok": False, "status": "环境缺失", "message": "找不到 wechatauto 虚拟环境的 python: %r" % py}
     if not os.path.isfile(BRIDGE):
         return {**base, "ok": False, "status": "环境缺失", "message": "缺发送桥脚本: %s" % BRIDGE}
-    if len(text) > 4000:
-        return {**base, "ok": False, "status": "参数错误", "message": "消息太长（%d 字），建议拆成多条或先和用户确认" % len(text)}
 
     tmp = tempfile.mkdtemp(prefix="wxs_send_")
     req_p = os.path.join(tmp, "req.json")
@@ -168,7 +206,8 @@ def send_message(out_dir: str, workdir: str, to: str, text: str,
     t0 = time.time()
     try:
         with open(req_p, "w", encoding="utf-8") as f:
-            json.dump({"app_dir": app_dir, "who": resolved, "text": text, "verify": bool(verify)}, f, ensure_ascii=False)
+            json.dump({"app_dir": app_dir, "who": resolved, "kind": kind, "text": text,
+                       "path": att_path if kind != "text" else "", "verify": bool(verify)}, f, ensure_ascii=False)
         try:
             cp = subprocess.run([py, BRIDGE, req_p, res_p], cwd=app_dir, capture_output=True,
                                 timeout=120)
@@ -211,10 +250,15 @@ def send_message(out_dir: str, workdir: str, to: str, text: str,
         "data": out.get("data"),
         "elapsed_ms": elapsed_ms,
     }
-    _log(workdir, {
-        "time": result["time"], "target_input": to, "target": result["target"],
+    log_entry = {
+        "time": result["time"], "kind": kind, "target_input": to, "target": result["target"],
         "status": result["status"], "ok": result["ok"], "message": result["message"][:200],
-        "text_len": len(text), "text_sha256": base["text_sha256"], "text_preview": text[:80],
         "verify": bool(verify), "elapsed_ms": elapsed_ms,
-    })
+    }
+    if kind == "text":
+        log_entry.update({"text_len": len(text), "text_sha256": base["text_sha256"], "text_preview": text[:80]})
+    else:
+        log_entry.update({"file_name": base.get("file_name"), "file_size": base.get("file_size"),
+                          "file_ext": base.get("file_ext")})
+    _log(workdir, log_entry)
     return result

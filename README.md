@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.15.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.16.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）默认带署名横幅：技能名、版本、仓库、许可、数据仅本机（默认行为，不强制保留）。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -90,7 +90,7 @@ python scripts/wx_reader.py serve --out ./wechat-contacts --open   # 打开网�
 | 图片原图 | 聊天里的加密图片转回 jpg/png 原图 |
 | 看板 | 双击就开的网页：会话排行、时间线、搜索 |
 | 可视化服务 | 网址直开：聊天记录搜索、数据统计、关系页（回复等待/词云/接话网络/时间线），新消息自动刷新；界面随包自带，不需 Node、不联网 |
-| 发消息（可选） | `send` 命令 / `POST /api/v1/send` 给文件传输助手、联系人、群发文本；默认只预演，必须 `--yes`/`confirm:true`；需 wechatbot-new-debug 的 wechatauto 环境（不随包提供），模拟界面操作，有风控风险 |
+| 发消息 / 图片 / 文件（可选） | `send` 命令 / `POST /api/v1/send` 给文件传输助手、联系人、群发文本、图片、文件；默认只预演，必须 `--yes`/`confirm:true`；图片 ≤20MB、文件 ≤200MB；需 wechatbot-new-debug 的 wechatauto 环境（不随包提供），模拟界面操作，有风控风险 |
 | 看懂图和语音 | 图片提文字（本地 OCR）、语音转文字（本地 SenseVoice，不上传）、文件正文（pdf/docx/xlsx/pptx/txt 等）；`serve` 运行时新消息自动提取并刷新页面，网页聊天记录里直接显示转写与文件正文摘要，搜索也能搜到；结果给后续 AI 自动回复当上下文 |
 | 盯新消息 | 一条命令常驻，新消息来了逐条打出来，可弹窗+提示音提醒（只读轮询，不是推送） |
 | 隐私扫描 | 手机号/邮箱/证件/卡号等五类，报告自动打码 |
@@ -107,6 +107,7 @@ python scripts/wx_reader.py extract --days 7 --out ./wechat-contacts   # 图片 
 python scripts/wx_reader.py content --kind voice --limit 20             # 查看已提取的内容（--query 可搜）
 python scripts/wx_reader.py brief --days 7 --json                       # 给 AI/语音对话：最近联系过谁、聊了啥（秒回）
 python scripts/wx_reader.py send --to "文件传输助手" --text "测试" --json  # 预演（不发）；加 --yes 才真正发送
+python scripts/wx_reader.py send --to "文件传输助手" --image ./pic.png --yes   # 发图片（也可 --file ./报告.pdf）
 python scripts/wx_reader.py index                          # 建单文件 SQLite+FTS5 索引（全量分析直接 SQL 查它）
 python scripts/wx_reader.py search --query "关键词"   # 走索引毫秒级检索（--chat/--sender/--since 可过滤）
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度

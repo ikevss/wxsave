@@ -8,8 +8,9 @@ wxsave 主环境不需要（也不应该）装它。父进程用那个 .venv 的
 用法（父进程调用）：
   <venv>/python wxr_send_rpa.py <request.json> <result.json>
 
-请求字段：app_dir（wechatbot-new-debug 目录）、who（会话显示名/wxid/群id）、text、verify(bool)
-结果字段：ok(bool)、status(成功/失败/错误)、message、target、data
+请求字段：app_dir（wechatbot-new-debug 目录）、who（会话显示名/wxid/群id）、kind(text/image/file)、
+          text（kind=text）、path（kind=image/file 的本地文件路径）、verify(bool)
+结果字段：ok(bool)、status(成功/失败/错误)、message、target、kind、data
 """
 import json
 import os
@@ -29,9 +30,12 @@ def main():
             req = json.load(f)
         app_dir = req.get("app_dir") or ""
         who = str(req.get("who") or "").strip()
+        kind = str(req.get("kind") or "text").strip().lower()
         text = str(req.get("text") or "")
+        path = str(req.get("path") or "")
         verify = bool(req.get("verify", True))
         out["target"] = who
+        out["kind"] = kind
         if not app_dir or not os.path.isdir(app_dir):
             raise RuntimeError("找不到 wechatbot-new-debug 目录: %r" % app_dir)
         sys.path.insert(0, app_dir)
@@ -44,7 +48,12 @@ def main():
         except Exception:
             pass
         out["target"] = name
-        ret = w._gui.send_msg(text, who=name, verify=verify)
+        if kind == "image":
+            ret = w._gui.send_image(path, who=name, verify=verify)
+        elif kind == "file":
+            ret = w._gui.send_file(path, who=name, verify=verify)
+        else:
+            ret = w._gui.send_msg(text, who=name, verify=verify)
         try:
             d = ret.to_dict() if hasattr(ret, "to_dict") else dict(ret)
         except Exception:

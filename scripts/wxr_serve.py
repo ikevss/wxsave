@@ -1193,8 +1193,11 @@ class Handler(BaseHTTPRequestHandler):
         to = str(body.get("to") or "").strip()
         text = body.get("text")
         text = "" if text is None else str(text)
-        if not to or not text.strip():
-            return self._json({"ok": False, "status": "参数错误", "message": "需要 to 和 text"}, 400)
+        image = body.get("image") if isinstance(body.get("image"), str) else None
+        file_ = body.get("file") if isinstance(body.get("file"), str) else None
+        if not to or not (text.strip() or image or file_):
+            return self._json({"ok": False, "status": "参数错误",
+                               "message": "需要 to，以及 text / image / file 三者之一"}, 400)
         confirm = body.get("confirm") is True
         dry = body.get("dry_run") is True
         if not confirm and not dry:
@@ -1206,7 +1209,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.store.out, getattr(self.server, "workdir", None) or L.default_workdir(),
                 to, text, yes=(confirm and not dry),
                 verify=body.get("verify") if isinstance(body.get("verify"), bool) else None,
-                dry_run=dry)
+                dry_run=dry, image=image, file=file_)
         except Exception as e:
             return self._json({"ok": False, "status": "错误", "message": f"{type(e).__name__}: {e}"}, 500)
         return self._json(res, 200)

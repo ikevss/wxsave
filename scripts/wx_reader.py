@@ -309,12 +309,17 @@ def cmd_send(args):
     import wxr_send as SN
     w = _workdir(args)
     out = _out(args)
-    res = SN.send_message(out, w, args.to, args.text, yes=bool(args.yes),
-                          verify=(False if args.no_verify else None), dry_run=bool(args.dry_run))
+    res = SN.send_message(out, w, args.to, args.text or "", yes=bool(args.yes),
+                          verify=(False if args.no_verify else None), dry_run=bool(args.dry_run),
+                          image=args.image, file=args.file)
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
     else:
-        print("目标:", res.get("target") or args.to, "| 校验:", "是" if res.get("verify") else "否")
+        kind = res.get("kind") or "text"
+        extra = ""
+        if kind in ("image", "file"):
+            extra = " | %s: %s（%.1fKB）" % ("图片" if kind == "image" else "文件", res.get("file_name", ""), (res.get("file_size") or 0) / 1024.0)
+        print("目标:", res.get("target") or args.to, "| 类型:", kind, extra, "| 校验:", "是" if res.get("verify") else "否")
         print("状态:", res.get("status"), "|", res.get("message"))
         if res.get("elapsed_ms"):
             print("耗时:", res["elapsed_ms"], "ms")
@@ -857,10 +862,13 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_brief)
 
-    p = sub.add_parser("send", help="给微信联系人/群/文件传输助手发消息（可选高风险：需 --yes；依赖 wechatbot-new-debug .venv）")
+    p = sub.add_parser("send", help="给微信联系人/群/文件传输助手发消息/图片/文件（可选高风险：需 --yes；依赖 wechatbot-new-debug .venv）")
     _common(p, wd)
     p.add_argument("--to", required=True, help="目标：显示名/备注/群名/wxid/xxx@chatroom，或 文件传输助手")
-    p.add_argument("--text", required=True, help="消息内容")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--text", default=None, help="文本消息内容")
+    g.add_argument("--image", default=None, help="本地图片路径（png/jpg/jpeg/gif/bmp/webp，≤20MB）")
+    g.add_argument("--file", default=None, help="本地文件路径（≤200MB，作为文件消息发送）")
     p.add_argument("--yes", action="store_true", help="确认发送；不加 --yes 只预演不发送")
     p.add_argument("--dry-run", action="store_true", help="只预演（即使带了 --yes 也不发）")
     p.add_argument("--no-verify", action="store_true", help="发送后不回读数据库确认（默认会确认）")
