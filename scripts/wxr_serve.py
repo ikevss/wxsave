@@ -408,6 +408,58 @@ class Store:
             return {}
         return out
 
+    # ---------- 一句话简报（给 AI / 语音对话快速取数）
+
+    def brief(self, days=7, limit=10, msgs=300):
+        """近 N 天联系过谁、聊了啥：按最近消息时间列出会话 + 本地关键词 + 最后一句。
+        纯 SQLite 查询 + 本地词频，不调用大模型；几十毫秒内返回。"""
+        days = max(1, min(365, int(days or 7)))
+        limit = max(1, min(50, int(limit or 10)))
+        now = int(time.time())
+        start = now - days * 86400
+        has_cdb = os.path.isfile(self.content_db)
+        con = self.conn()
+        out = []
+        try:
+            total = con.execute("SELECT COUNT(DISTINCT chat_id) FROM messages WHERE ts>=?", (start,)).fetchone()[0]
+            rows = con.execute(
+                "SELECT chat_id, chat, COUNT(*) AS n, MAX(ts) AS last_ts FROM messages "
+                "WHERE ts>=? GROUP BY chat_id ORDER BY last_ts DESC LIMIT ?", (start, limit)).fetchall()
+            for r in rows:
+                cid = r["chat_id"]
+                mrows = con.execute(
+                    "SELECT text, ts, sender, type FROM messages WHERE chat_id=? AND ts>=? "
+                    "ORDER BY ts DESC LIMIT ?", (cid, start, msgs)).fetchall()
+                texts = [(x["text"] or "") for x in mrows if x["text"]]
+                with_ex = 0
+                if has_cdb:
+                    try:
+                        erows = con.execute(
+                            "SELECT text FROM cdb.contents WHERE chat_id=? AND ts>=? AND status='ok' AND text<>'' LIMIT 80",
+                            (cid, start)).fetchall()
+                        for er in erows:
+                            if er[0]:
+                                texts.append(er[0])
+                                with_ex += 1
+                    except Exception:
+                        pass
+                topics = [w["name"] for w in mine_words(texts, 6)]
+                last = mrows[0] if mrows else None
+                kind = "群聊" if (cid.endswith("@chatroom") or (r["chat"] or "").startswith("[群]")) else "私聊"
+                out.append({
+                    "id": cid, "name": r["chat"] or cid, "kind": kind,
+                    "messages": int(r["n"]), "last_time": _iso(r["last_ts"]),
+                    "last_message": ((last["text"] or "")[:80] if last else ""),
+                    "topics": topics, "with_extracted": with_ex,
+                })
+        finally:
+            con.close()
+        return {
+            "range": {"days": days, "start": _iso(start), "end": _iso(now)},
+            "total_chats": int(total or 0), "returned": len(out), "items": out,
+            "note": "事实摘要：按最近消息时间排序；topics 是消息文本+已提取的语音/文件/图片文字里的本地高频词，不是大模型总结",
+        }
+
     # ---------- 统计
 
     def stats(self, days=7):
@@ -1174,6 +1226,16 @@ class Handler(BaseHTTPRequestHandler):
                     w.writerow([r["senderName"], r["time"], r["content"]])
                 return self._text("\ufeff" + buf.getvalue(), 200, "text/csv; charset=utf-8")
             return self._json(rows, 200, {"X-Total-Count": total})
+        if p == "/api/v1/brief":
+            try:
+                days = int(q1("days", "7") or 7)
+            except ValueError:
+                days = 7
+            try:
+                limit = int(q1("limit", "10") or 10)
+            except ValueError:
+                limit = 10
+            return self._json(store.brief(days=days, limit=limit))
         if p == "/api/v1/stats":
             try:
                 days = int(q1("days", "7") or 7)

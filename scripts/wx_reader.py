@@ -281,6 +281,29 @@ def cmd_content(args):
     X.print_contents(rows, total)
 
 
+def cmd_brief(args):
+    """近 N 天联系过谁、主要聊了啥（快速事实简报，秒回；不做大模型总结）。"""
+    import wxr_index as IX
+    import wxr_serve as SV
+    out = _out(args)
+    db = os.path.abspath(os.path.expanduser(args.db)) if getattr(args, "db", None) else IX.default_db(out)
+    if not os.path.isfile(db):
+        raise SystemExit("还没有索引: %s（先跑 all/index）" % db)
+    store = SV.Store(out, db, SV._find_dist(None) or "")
+    res = store.brief(days=args.days, limit=args.limit)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+        return
+    print(f"最近 {args.days} 天联系过 {res['total_chats']} 个会话（按最近消息时间，显示最新 {res['returned']} 个）")
+    for it in res["items"]:
+        tm = str(it["last_time"] or "")[5:16].replace("T", " ")
+        topics = "、".join(it["topics"]) if it["topics"] else "（词太少，看最后一句）"
+        last = (it["last_message"] or "").replace("\n", " ")[:60]
+        print(f"[{tm}] {it['name']}（{it['kind']}）{it['messages']} 条")
+        print(f"    话题：{topics}")
+        print(f"    最后：{last}")
+
+
 def cmd_archive(args):
     import wxr_archive as A
     w = _workdir(args)
@@ -804,6 +827,14 @@ def build_parser():
     p.add_argument("--notify", action="store_true",
                    help="每条报出的消息弹 Windows 系统气泡 + 提示音（默认只打文字）")
     p.set_defaults(fn=cmd_watch)
+
+    p = sub.add_parser("brief", help="近 N 天联系过谁、主要聊了啥（快速事实简报，给 AI/语音对话直接用）")
+    _common(p, wd)
+    p.add_argument("--days", type=int, default=7)
+    p.add_argument("--limit", type=int, default=10)
+    p.add_argument("--db", default=None)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_brief)
 
     p = sub.add_parser("serve", help="本机可视化服务：打开网址直接看聊天、统计与关系（只读）")
     _common(p, wd)

@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.13.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.14.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）默认带署名横幅：技能名、版本、仓库、许可、数据仅本机（默认行为，不强制保留）。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -104,6 +104,7 @@ python scripts/wx_reader.py dashboard       # 单文件看板
 python scripts/wx_reader.py serve --open    # 本机网页服务（127.0.0.1:8765；--no-live 关闭实时追新/自动提取，--no-auto-extract 只关自动提取）
 python scripts/wx_reader.py extract --days 7 --out ./wechat-contacts   # 图片 OCR / 语音转文字 / 文件正文
 python scripts/wx_reader.py content --kind voice --limit 20             # 查看已提取的内容（--query 可搜）
+python scripts/wx_reader.py brief --days 7 --json                       # 给 AI/语音对话：最近联系过谁、聊了啥（秒回）
 python scripts/wx_reader.py index                          # 建单文件 SQLite+FTS5 索引（全量分析直接 SQL 查它）
 python scripts/wx_reader.py search --query "关键词"   # 走索引毫秒级检索（--chat/--sender/--since 可过滤）
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度

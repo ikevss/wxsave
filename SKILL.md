@@ -2,10 +2,10 @@
 name: wxsave
 description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息、用 extract 提取图片文字/语音转文字/文件正文。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「看图里的字/语音转文字/文件内容/图片识别」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.13.0
+version: 2.14.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.13.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.14.0）
 
 ## 这是什么
 
@@ -71,7 +71,8 @@ python scripts/wx_reader.py serve --out <输出目录> --open   # 起本机网�
 | `dashboard` | **单文件可交互看板** `dashboard.html`（会话排行/时间线/搜索） |
 | `extract` | **读懂多媒体**：图片 OCR 提文字 / 语音转文字（本地 SenseVoice）/ 文件正文（txt、md、pdf、docx、xlsx、pptx、zip 清单等）→ `index/content.db`；`--days` / `--types` / `--chat` / `--limit` / `--force` |
 | `content` | 查已提取的内容：`--chat` / `--kind image,voice,file` / `--query` / `--days` / `--json` |
-| `serve` | **本机可视化服务**：打开网址即可搜聊天、看统计与关系页（`--port` / `--open` / `--no-live` / `--live-interval`；默认 127.0.0.1:8765） |
+| `brief` | **给 AI / 语音对话的快查**：最近 N 天联系过谁、每个会话的话题关键词与最后一句（`--days 7 --limit 10 --json`；纯本地查询，秒回） |
+| `serve` | **本机可视化服务**：打开网址即可搜聊天、看统计与关系页（`--port` / `--open` / `--no-live` / `--no-auto-extract` / `--auto-types`；默认 127.0.0.1:8765） |
 | `privacy-scan` | **隐私扫描** `privacy_report.html/json`（手机号/邮箱/证件/卡号 Luhn/密钥词） |
 | `import-archive` | 导入别处导出的归档（Mac 读 Windows 归档） |
 | `voice-wav` | 最近 N 条语音解码成 WAV（仅解码，不识字） |
@@ -191,6 +192,19 @@ pip install pypdf python-docx openpyxl python-pptx xlrd   # 文件正文（缺�
   - 文件只提文本，不解析图片里的字（扫描 PDF 标 `pdf_no_text`）；老式 `.doc`/`.ppt` 不支持；超大文件/超长内容会截断（`meta.truncated`）。
   - 不进 `messages.csv` / 归档 MD；要给 AI 用就查 `content` 或直接读 `content.db`。
 
+## 给 AI 的快查（brief）
+
+```bash
+python scripts/wx_reader.py brief --out <out> --days 7 --limit 10
+python scripts/wx_reader.py brief --out <out> --days 7 --limit 10 --json     # 给 Agent / 语音助手用
+# 或服务端：GET http://127.0.0.1:8765/api/v1/brief?days=7&limit=10
+```
+
+- 一次返回：近 N 天联系过的会话（按最近消息时间倒序，最多 `limit` 个）、每个会话的 `kind`（私聊/群聊）、消息数、最后消息时间、最后一句、本地高频话题词（含已提取的语音/文件/图片文字）、`total_chats`。
+- 只查 SQLite + 本地词频，**不调大模型**；本机实测 HTTP 约 0.1–0.2 秒、CLI（含启动）约 0.4 秒，供 AI 再组织语言。
+- 回答更细的问题（某人具体说了什么）再按会话查 `/api/v1/chatlog?talker=...&keyword=...` 或 `content --query`；查到的转写/文件正文也能全文命中。
+- 如实说明：`topics` 是高频词不是大模型总结，只能当线索；要人话总结由调用它的 AI 完成。
+
 ## 可视化服务（serve）
 
 ```bash
@@ -247,7 +261,7 @@ python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面�
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.13.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.14.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚默认带署名横幅（可移除，不强制）。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 许可 MIT：无需授权、无需付费，商用与对外托管皆可；分发时保留 `LICENSE` 的版权声明与许可全文即可。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。
