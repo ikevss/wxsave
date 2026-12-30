@@ -304,6 +304,26 @@ def cmd_brief(args):
         print(f"    最后：{last}")
 
 
+def cmd_send(args):
+    """给微信会话发消息（可选高风险；不加 --yes 只预演）。"""
+    import wxr_send as SN
+    w = _workdir(args)
+    out = _out(args)
+    res = SN.send_message(out, w, args.to, args.text, yes=bool(args.yes),
+                          verify=(False if args.no_verify else None), dry_run=bool(args.dry_run))
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    else:
+        print("目标:", res.get("target") or args.to, "| 校验:", "是" if res.get("verify") else "否")
+        print("状态:", res.get("status"), "|", res.get("message"))
+        if res.get("elapsed_ms"):
+            print("耗时:", res["elapsed_ms"], "ms")
+        print("风险提示：界面自动化发送会占前台约 1–3 秒；微信公告点名自动化/自动回复，有风控与封号风险。")
+    if res.get("ok"):
+        return
+    raise SystemExit(2 if res.get("status") == "需确认" else 1)
+
+
 def cmd_archive(args):
     import wxr_archive as A
     w = _workdir(args)
@@ -566,6 +586,7 @@ def cmd_serve(args):
         live_interval=args.live_interval, workdir=w,
         auto_extract=not getattr(args, "no_auto_extract", False),
         auto_types=getattr(args, "auto_types", "voice,file,image"),
+        enable_send=bool(getattr(args, "enable_send", False)),
     )
 
 
@@ -836,6 +857,16 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_brief)
 
+    p = sub.add_parser("send", help="给微信联系人/群/文件传输助手发消息（可选高风险：需 --yes；依赖 wechatbot-new-debug .venv）")
+    _common(p, wd)
+    p.add_argument("--to", required=True, help="目标：显示名/备注/群名/wxid/xxx@chatroom，或 文件传输助手")
+    p.add_argument("--text", required=True, help="消息内容")
+    p.add_argument("--yes", action="store_true", help="确认发送；不加 --yes 只预演不发送")
+    p.add_argument("--dry-run", action="store_true", help="只预演（即使带了 --yes 也不发）")
+    p.add_argument("--no-verify", action="store_true", help="发送后不回读数据库确认（默认会确认）")
+    p.add_argument("--json", action="store_true", help="输出 JSON（给 Agent 用）")
+    p.set_defaults(fn=cmd_send)
+
     p = sub.add_parser("serve", help="本机可视化服务：打开网址直接看聊天、统计与关系（只读）")
     _common(p, wd)
     p.add_argument("--port", type=int, default=8765, help="端口（默认 8765；被占自动顺延）")
@@ -845,6 +876,7 @@ def build_parser():
     p.add_argument("--live-interval", type=float, default=1.0, help="追新轮询间隔秒数（默认 1.0）")
     p.add_argument("--no-auto-extract", action="store_true", help="关闭实时自动提取（默认开启：新到的语音/文件/图片自动转写/读正文/OCR）")
     p.add_argument("--auto-types", default="voice,file,image", help="实时自动提取哪些类型：voice,file,image（逗号分隔，默认全做）")
+    p.add_argument("--enable-send", action="store_true", help="开放 POST /api/v1/send 发消息接口（需 confirm:true；高风险，默认关）")
     p.add_argument("--db", default=None, help="索引文件路径（默认 <out>/index/messages.db）")
     p.add_argument("--archive", default=None, help="归档目录（默认 <out>/archive/<account>）")
     p.add_argument("--dist", default=None, help="界面目录（默认 scripts/vendor/chatlog-web）")

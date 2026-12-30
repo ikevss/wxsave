@@ -1,11 +1,11 @@
 ---
 name: wxsave
-description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息、用 extract 提取图片文字/语音转文字/文件正文。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「看图里的字/语音转文字/文件内容/图片识别」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
+description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息、用 extract 提取图片文字/语音转文字/文件正文；可选 send 给联系人/群/文件传输助手发消息（默认只预演，必须 --yes 且用户明确同意）。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「看图里的字/语音转文字/文件内容/图片识别」「给某人/某个群发消息/回复」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.14.0
+version: 2.15.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.14.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.15.0）
 
 ## 这是什么
 
@@ -81,6 +81,7 @@ python scripts/wx_reader.py serve --out <输出目录> --open   # 起本机网�
 | `search` | 归档里搜消息/发送人/会话名（`--query`，`--limit`；可选 `--chat` / `--sender` / `--since` / `--until`；有索引走索引，没索引逐条扫） |
 | `index` | 把归档压成**单文件 SQLite + FTS5 索引** `<out>/index/messages.db`（search 秒查；归档更新后重跑即整库重建） |
 | `archive-status` | 多账号归档清单 + 新鲜度（新鲜/稍旧/过期） |
+| `send` | **发消息**（可选高风险）：给 文件传输助手 / 联系人 / 群 发文本；**不加 `--yes` 只预演不发送**；依赖 wechatbot-new-debug 的 wechatauto `.venv`（不随包提供）；每次写 `send_log.jsonl` |
 | `watch` | **盯新消息**（轮询本地库，只读）：每来一条新消息打一行；常驻用 `--interval 1`，回补用 `--once --since "YYYY-MM-DD HH:MM"`；`--only` 控制报哪些（默认私聊+群里@我） |
 | `all` | 一条龙；可选 `--no-archive` / `--no-dashboard` / `--no-privacy` / `--no-index` / `--top N` |
 | `version` | 查看版本 / 检查 GitHub 更新（`version --check-update`） |
@@ -205,6 +206,30 @@ python scripts/wx_reader.py brief --out <out> --days 7 --limit 10 --json     # �
 - 回答更细的问题（某人具体说了什么）再按会话查 `/api/v1/chatlog?talker=...&keyword=...` 或 `content --query`；查到的转写/文件正文也能全文命中。
 - 如实说明：`topics` 是高频词不是大模型总结，只能当线索；要人话总结由调用它的 AI 完成。
 
+## 发消息（send，可选高风险，AI 可直接调用）
+
+```bash
+# 1) 预演（默认；不发，返回 status=需确认）
+python scripts/wx_reader.py send --out <out> --to "文件传输助手" --text "测试" --json
+# 2) 真正发送（必须先得到用户明确同意）
+python scripts/wx_reader.py send --out <out> --to "文件传输助手" --text "测试" --yes --json
+python scripts/wx_reader.py send --out <out> --to "张三" --text "你好" --yes --json
+python scripts/wx_reader.py send --out <out> --to 47643631114@chatroom --text "大家好" --yes --json
+# 3) 或 HTTP（serve 必须加 --enable-send 才开放；否则 403）
+#    POST /api/v1/send   {"to":"文件传输助手","text":"…","confirm":true}
+#    POST /api/v1/send   {"to":"文件传输助手","text":"…","dry_run":true}   # 只预演
+```
+
+- **目标**：`文件传输助手`、联系人显示名/备注、群名，或 `wxid_…` / `xxx@chatroom`（会用 `contacts.csv` 解析成显示名再定位）；人和群走同一套界面自动化（按会话显示名定位）。
+- **首次配置** `~/.wxsave/send_config.json`：
+  `{"app_dir": ".../wechatbot-new-debug", "python": ".../.venv/Scripts/python.exe", "verify": false, "targets": ["文件传输助手", "张三"]}`
+  也可用环境变量 `WXSAVE_SEND_APP` / `WXSAVE_SEND_PYTHON` / `WXSAVE_SEND_ALLOW`（逗号分隔）。
+- **安全闸门**：没有 `--yes`（HTTP 没有 `confirm:true`、Python 没有 `yes=True`）绝不发送；`targets` 非空即强制白名单；每次真实尝试写 `<workdir>/send_log.jsonl`（时间/目标/状态/文本 sha256/预览/耗时），不写微信库。
+- **实测**：`send --to 文件传输助手 --yes` 约 5.0 秒（从启动 RPA 到返回）；HTTP `POST /api/v1/send` 约 3.75 秒；两条测试消息用只读 `watch --once` 回读确认落库；群 id 干跑解析为「XD交流群 1」正确；未对真人/真群做打扰性实测（机制相同）。
+- **风险（如实说）**：不是官方接口，模拟界面操作，约占前台 1.5 秒，窗口最小化/锁屏时 UIA 失效；微信 2026-12-03 公告点名自动化脚本/自动回复，有分级处置与封号风险，不承诺不封号。
+- **默认 `verify=false`**：wechatauto 自带的数据库回读在本机微信 4.2 上会因 WAL 合并失败误报「数据库未确认」（实测消息其实已落库）；`--no-verify` 是默认。用 `--verify` 时若返回 `status=结果不确定`（`maybe_sent=true`），**不要自动重发**，先用 `watch --once` 或网页聊天记录核对。当前只封装文本；图片/文件发送未封装。
+- **给 Agent 的硬规矩**：用户没有明确说「发给谁、发什么」时不得自行发；先 `--json` 预演给用户确认，得到同意后再 `--yes`；发给真人前再次复述目标与内容；不要循环重试。
+
 ## 可视化服务（serve）
 
 ```bash
@@ -222,7 +247,7 @@ python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面�
 - **只绑定 `127.0.0.1`**，只接受本机 Host 头，防止局域网/网页偷读；确实要给别的设备看才用 `--host 0.0.0.0`，并提醒用户这意味着同网段可访问。
 - 关系页口径（不评感情分、不做人格诊断，只陈述能核对的事实）：聊天段 = 相邻消息间隔超过 30 分钟切一段；回复等待 = 换人发言且间隔 ≤ 30 分钟，给中位/P90；词云用本地 2–4 字词频（无 jieba）；群接话网络 = 30 分钟内相邻发言人连边；时间线只列有证据的节点（开始、断档 ≥7 天、单周消息量异常、首次提到某词）。群成员数和群主暂未接入（显示为空）。
 - 媒体文件（图片/语音/视频/文件）暂未接入界面，点开显示「暂未接入」。
-- 只读：服务只开 HTTP GET/HEAD，不提供任何写接口，不发消息。
+- 默认只读：服务只开 HTTP GET/HEAD；只有显式加 `--enable-send` 才开放 `POST /api/v1/send`（发消息，需 `confirm:true`，默认关闭；其余功能仍不发消息）。
 
 ## HTML 产出设计要求（不锁模板）
 
@@ -253,15 +278,15 @@ python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面�
 1. 口径以 `references/boundaries.md` 为准：**全库记录 ≠ 好友**（真实好友 = 个人号且（有私聊会话 或 有备注））；`flag=3` 是公众号；登录账号本人不算好友。
 2. 标签只有名字、无归属分配；建议标签是推断；**不能自动写 wx 标签**。
 3. 每次用前重新 `all`（或至少 detect）；别拿上次的导出结果当最新。
-4. 全程**只读**、凭据只存 `<workdir>/keys.json`；含真实聊天的产物只留本机，不外发、不进 git。
+4. 读取链路全程**只读**、凭据只存 `<workdir>/keys.json`；`send` 是唯一会操作微信界面的可选动作，必须用户明确同意 + `--yes`/`confirm:true`，不自动回复；含真实聊天的产物只留本机，不外发、不进 git。
 
 ## 做不到的
 
-拿不到：支付/零钱/银行卡、好友真实姓名手机号、已删且无缓存的消息、视频原文件、单人完整历史朋友圈、自动写标签、可视化界面里的媒体文件（暂未接入）、图片画面理解（只做 OCR 提字）、扫描版 PDF/图片里的字（只对聊天图片 OCR）、视频内容理解、绝大多数没点开过的原图（本机只有缩略图，标 `thumb_only`）。完整表与实测数字见 `references/boundaries.md`。图片原图可导出（V2/V0 `.dat`；wxgf 仅落原样）。
+拿不到：支付/零钱/银行卡、好友真实姓名手机号、已删且无缓存的消息、视频原文件、单人完整历史朋友圈、自动写标签、自动回复/托管（发送需显式调用，不自动）、可视化界面里的媒体文件（暂未接入）、图片/文件类型发送（send 目前只发文本）、图片画面理解（只做 OCR 提字）、扫描版 PDF/图片里的字（只对聊天图片 OCR）、视频内容理解、绝大多数没点开过的原图（本机只有缩略图，标 `thumb_only`）。完整表与实测数字见 `references/boundaries.md`。图片原图可导出（V2/V0 `.dat`；wxgf 仅落原样）。
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.14.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.15.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚默认带署名横幅（可移除，不强制）。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 许可 MIT：无需授权、无需付费，商用与对外托管皆可；分发时保留 `LICENSE` 的版权声明与许可全文即可。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。

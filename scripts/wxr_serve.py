@@ -1168,6 +1168,49 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self._route()
 
+    def do_POST(self):
+        if not self._host_ok():
+            return self._json({"ok": False, "error": "只接受本机访问"}, 403)
+        parsed = urllib.parse.urlsplit(self.path)
+        path = urllib.parse.unquote(parsed.path).rstrip("/")
+        if path != "/api/v1/send":
+            return self._json({"ok": False, "error": "未知接口"}, 404)
+        if not getattr(self.server, "enable_send", False):
+            return self._json({"ok": False, "status": "未启用",
+                               "message": "发送接口未启用：用 serve --enable-send 启动后再调用"}, 403)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0 or n > 65536:
+            return self._json({"ok": False, "error": "请求体为空或过大"}, 400)
+        try:
+            body = json.loads(self.rfile.read(n).decode("utf-8"))
+        except Exception:
+            return self._json({"ok": False, "error": "JSON 解析失败"}, 400)
+        if not isinstance(body, dict):
+            return self._json({"ok": False, "error": "请求体须为 JSON 对象"}, 400)
+        to = str(body.get("to") or "").strip()
+        text = body.get("text")
+        text = "" if text is None else str(text)
+        if not to or not text.strip():
+            return self._json({"ok": False, "status": "参数错误", "message": "需要 to 和 text"}, 400)
+        confirm = body.get("confirm") is True
+        dry = body.get("dry_run") is True
+        if not confirm and not dry:
+            return self._json({"ok": False, "status": "需确认",
+                               "message": "发送需要 confirm:true；只预演传 dry_run:true"}, 400)
+        try:
+            import wxr_send as SN
+            res = SN.send_message(
+                self.server.store.out, getattr(self.server, "workdir", None) or L.default_workdir(),
+                to, text, yes=(confirm and not dry),
+                verify=body.get("verify") if isinstance(body.get("verify"), bool) else None,
+                dry_run=dry)
+        except Exception as e:
+            return self._json({"ok": False, "status": "错误", "message": f"{type(e).__name__}: {e}"}, 500)
+        return self._json(res, 200)
+
     def _route(self):
         if not self._host_ok():
             return self._json({"error": "只接受本机访问"}, 403)
@@ -1312,7 +1355,8 @@ def _find_dist(dist_dir=None):
 def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=None,
               host=DEFAULT_HOST, port=DEFAULT_PORT, open_browser=False,
               live=True, db_storage=None, keys_path=None, live_interval=1.0,
-              workdir=None, auto_extract=True, auto_types="voice,file,image"):
+              workdir=None, auto_extract=True, auto_types="voice,file,image",
+              enable_send=False):
     out_dir = os.path.abspath(out_dir)
     dist = _find_dist(dist_dir)
     if not dist:
@@ -1381,6 +1425,8 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
         raise SystemExit("端口 %s 起不来：%s~%s 都被占用" % (port, port, int(port) + 19))
     srv.store = store
     srv.allow_remote = host not in ("127.0.0.1", "localhost", "::1")
+    srv.enable_send = bool(enable_send)
+    srv.workdir = workdir or L.default_workdir()
     url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "::") else host, actual_port)
     print("\n" + "=" * 56)
     print("  wxsave 聊天可视化服务已启动 · " + BR.VERSION)
@@ -1399,6 +1445,10 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
             {"voice": "语音", "file": "文件", "image": "图片"}.get(k, k) for k in ("voice", "file", "image") if k in auto.kinds))
     elif live and store.live:
         print("  自动提取：已关闭（--no-auto-extract）")
+    if getattr(srv, "enable_send", False):
+        print("  发消息接口：POST /api/v1/send 已开放（需 confirm:true；界面自动化，有风险）")
+    else:
+        print("  发消息接口：未开放（加 --enable-send 才开放 POST /api/v1/send）")
     print("  停止：Ctrl+C")
     print("=" * 56 + "\n")
     if open_browser:
@@ -1440,10 +1490,12 @@ if __name__ == "__main__":
     ap.add_argument("--no-auto-extract", action="store_true", help="不自动提取新到的语音/文件/图片")
     ap.add_argument("--auto-types", default="voice,file,image", help="自动提取哪些类型（默认 voice,file,image）")
     ap.add_argument("--workdir", default=None)
+    ap.add_argument("--enable-send", action="store_true", help="开放 POST /api/v1/send 发消息（需 confirm:true；高风险）")
     ap.add_argument("--keys-file", default=None)
     ap.add_argument("--db-storage", default=None)
     a = ap.parse_args()
     run_serve(a.out, account=a.account, db_path=a.db, archive_dir=a.archive, dist_dir=a.dist,
               host=a.host, port=a.port, open_browser=a.open, live=not a.no_live,
               db_storage=a.db_storage, keys_path=a.keys_file, live_interval=a.live_interval,
-              workdir=a.workdir, auto_extract=not a.no_auto_extract, auto_types=a.auto_types)
+              workdir=a.workdir, auto_extract=not a.no_auto_extract, auto_types=a.auto_types,
+              enable_send=a.enable_send)
