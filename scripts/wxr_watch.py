@@ -480,6 +480,7 @@ class Watcher:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg_%'")]
         except Exception:
             return events
+        n2i = L.read_name2id(con)
         for t in tabs:
             h = t[4:]
             u = self.h2u.get(h)
@@ -489,22 +490,22 @@ class Watcher:
             try:
                 if wm:
                     rows = con.execute(
-                        f'SELECT local_id, sort_seq, create_time, local_type, message_content '
+                        f'SELECT local_id, sort_seq, create_time, local_type, message_content, real_sender_id '
                         f'FROM "{t}" WHERE sort_seq > ? ORDER BY sort_seq LIMIT 500', (wm,)).fetchall()
                 else:
                     # 没见过的新会话：只用时间门槛，避免把历史消息全部重放
                     rows = con.execute(
-                        f'SELECT local_id, sort_seq, create_time, local_type, message_content '
+                        f'SELECT local_id, sort_seq, create_time, local_type, message_content, real_sender_id '
                         f'FROM "{t}" WHERE create_time >= ? ORDER BY sort_seq LIMIT 500',
                         (self.since_ts,)).fetchall()
             except Exception:
                 continue
-            for lid, seq, ct, lt, content in rows:
+            for lid, seq, ct, lt, content, rsid in rows:
                 if int(ct) < self.since_ts:
                     continue
                 if wm and int(seq) <= wm:
                     continue
-                ev = self._make_event(u, lid, seq, ct, lt, content)
+                ev = self._make_event(u, lid, seq, ct, lt, content, rsid, n2i)
                 events.append(ev)
                 self.watermark[u] = max(wm, int(seq or 0))
             # 一次没读干净（超过 500 条）：同一轮里接着往后搬
@@ -512,16 +513,16 @@ class Watcher:
                 wm = self.watermark.get(u, 0)
                 try:
                     rows = con.execute(
-                        f'SELECT local_id, sort_seq, create_time, local_type, message_content '
+                        f'SELECT local_id, sort_seq, create_time, local_type, message_content, real_sender_id '
                         f'FROM "{t}" WHERE sort_seq > ? ORDER BY sort_seq LIMIT 500', (wm,)).fetchall()
                 except Exception:
                     break
                 if not rows:
                     break
-                for lid, seq, ct, lt, content in rows:
+                for lid, seq, ct, lt, content, rsid in rows:
                     if int(ct) < self.since_ts:
                         continue
-                    ev = self._make_event(u, lid, seq, ct, lt, content)
+                    ev = self._make_event(u, lid, seq, ct, lt, content, rsid, n2i)
                     events.append(ev)
                     self.watermark[u] = max(wm, int(seq or 0))
         try:
@@ -531,15 +532,16 @@ class Watcher:
         events.sort(key=lambda e: (e["_seq"], e["_lid"] or 0))
         return events
 
-    def _make_event(self, u, lid, seq, ct, lt, content):
+    def _make_event(self, u, lid, seq, ct, lt, content, rsid=None, n2i=None):
         lt = L._base_type(lt)
         txt = L._decode_content(content)
-        sender = ""
+        pre = ""
         m = L._SENDER_PREFIX.match(txt)
         if m and (m.group(1).startswith(("wxid_", "gh_")) or "@" in m.group(1)
                   or re.match(r"^[A-Za-z][A-Za-z0-9_-]{4,}$", m.group(1))):
-            sender = L.conv_name(self.contacts, m.group(1))
+            pre = m.group(1)
             txt = txt[m.end():]
+        sender = L.resolve_sender(pre, rsid, n2i or {}, self.contacts, self.account)
         txt = L.readable_text(lt, txt).strip().replace("\r", "")
         kind = "group" if u.endswith("@chatroom") else "direct"
         mention_me = (kind == "group") and self._mentions_me(txt)

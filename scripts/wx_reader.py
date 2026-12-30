@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wx_reader v2.2 — 微信 4.x 本地数据只读读取 CLI（wxsave v2.4.1）
+"""wx_reader v2.11 — 微信 4.x 本地数据只读读取 CLI（wxsave）
 
 常用：
   python scripts/wx_reader.py doctor
@@ -7,6 +7,7 @@
   python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
   python scripts/wx_reader.py archive --days 30
   python scripts/wx_reader.py dashboard
+  python scripts/wx_reader.py serve --out ./wechat-contacts --open
   python scripts/wx_reader.py privacy-scan
   python scripts/wx_reader.py import-archive --src <dir>
 """
@@ -452,6 +453,38 @@ def cmd_import_archive(args):
     print("可执行: python scripts/wx_reader.py dashboard --out", out, "--account", acct)
 
 
+def cmd_serve(args):
+    """本机可视化服务：chatlog-web 界面 + wxsave 数据接口（只读；可实时追新）。"""
+    import wxr_serve as SV
+    w = _workdir(args)
+    out = _out(args)
+    acct = _acct(args, w)
+    db_storage = args.db_storage and os.path.abspath(os.path.expanduser(args.db_storage))
+    keys_path = None
+    if not args.no_live:
+        kp = os.path.join(w, "keys.json")
+        if os.path.exists(kp):
+            keys_path = kp
+        if not db_storage:
+            try:
+                cur = json.load(open(os.path.join(w, "current_account.json"), encoding="utf-8"))
+                db_storage = cur.get("db_storage")
+            except Exception:
+                pass
+        if not db_storage:
+            try:
+                c, _ = L.pick_db_storage(account=args.account)
+                db_storage = c["path"]
+            except Exception:
+                db_storage = None
+    SV.run_serve(
+        out, account=acct, db_path=args.db, archive_dir=args.archive, dist_dir=args.dist,
+        host=args.host, port=args.port, open_browser=args.open,
+        live=not args.no_live, db_storage=db_storage, keys_path=keys_path,
+        live_interval=args.live_interval,
+    )
+
+
 def cmd_all(args):
     import wxr_archive as A
     import wxr_dashboard as D
@@ -677,6 +710,18 @@ def build_parser():
     p.add_argument("--notify", action="store_true",
                    help="每条报出的消息弹 Windows 系统气泡 + 提示音（默认只打文字）")
     p.set_defaults(fn=cmd_watch)
+
+    p = sub.add_parser("serve", help="本机可视化服务：打开网址直接看聊天、统计与关系（只读）")
+    _common(p, wd)
+    p.add_argument("--port", type=int, default=8765, help="端口（默认 8765；被占自动顺延）")
+    p.add_argument("--host", default="127.0.0.1", help="监听地址（默认只本机 127.0.0.1；对外需显式指定并注意隐私）")
+    p.add_argument("--open", action="store_true", help="启动后自动打开浏览器")
+    p.add_argument("--no-live", action="store_true", help="关闭实时追新（默认开启：新消息自动进页面）")
+    p.add_argument("--live-interval", type=float, default=1.0, help="追新轮询间隔秒数（默认 1.0）")
+    p.add_argument("--db", default=None, help="索引文件路径（默认 <out>/index/messages.db）")
+    p.add_argument("--archive", default=None, help="归档目录（默认 <out>/archive/<account>）")
+    p.add_argument("--dist", default=None, help="界面目录（默认 scripts/vendor/chatlog-web）")
+    p.set_defaults(fn=cmd_serve)
 
     p = sub.add_parser("all", help="一条龙：发现→凭据→读取→导出→归档→看板→隐私")
     _common(p, wd)

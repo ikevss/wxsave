@@ -521,6 +521,33 @@ def conv_name(contacts: dict, u: str) -> str:
     return ("[群]" + d) if u.endswith("@chatroom") else d
 
 
+def read_name2id(con):
+    """message 库里的 Name2Id 表：rowid -> username。用来把 real_sender_id 翻成发送人。"""
+    out = {}
+    try:
+        for rid, u in con.execute("SELECT rowid, user_name FROM Name2Id"):
+            if u:
+                out[int(rid)] = str(u)
+    except Exception:
+        pass
+    return out
+
+
+def resolve_sender(prefix_user: str, real_sender_id, n2i: dict, contacts: dict, me: str = "") -> str:
+    """统一发送人显示名：前缀里的 username 或 real_sender_id 反查；本人一律记为「我」。"""
+    u = prefix_user or ""
+    if not u and real_sender_id not in (None, "", 0, "0"):
+        try:
+            u = n2i.get(int(real_sender_id), "")
+        except Exception:
+            u = ""
+    if not u:
+        return ""
+    if me and u == me:
+        return "我"
+    return conv_name(contacts, u)
+
+
 def _read_session_usernames(dec_dir: str):
     p = os.path.join(dec_dir, "session", "session.db")
     con = ro_conn(p)
@@ -687,7 +714,7 @@ def readable_text(lt: int, txt: str) -> str:
     return txt
 
 
-def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end: int):
+def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end: int, me: str = ""):
     # 会话 MD5 -> username 映射
     all_names = set(_read_session_usernames(dec_dir)) | set(contacts.keys())
     h2u = {hashlib.md5(u.encode("utf-8")).hexdigest(): u for u in all_names}
@@ -703,21 +730,23 @@ def export_messages(dec_dir: str, out_dir: str, contacts: dict, start: int, end:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg_%'")]
         except Exception:
             continue
+        n2i = read_name2id(con)
         for t in tabs:
             h = t[4:]
             u = h2u.get(h)
             talker = conv_name(contacts, u) if u else f"[未知会话 {h[:8]}]"
             try:
-                q = f"SELECT create_time, local_type, message_content FROM {t} WHERE create_time>=? AND create_time<=?"
-                for ct, lt, content in con.execute(q, (start, end)):
+                q = f"SELECT create_time, local_type, message_content, real_sender_id FROM {t} WHERE create_time>=? AND create_time<=?"
+                for ct, lt, content, rsid in con.execute(q, (start, end)):
                     lt = _base_type(lt)
                     txt = _decode_content(content)
-                    sender = ""
+                    pre = ""
                     m = _SENDER_PREFIX.match(txt)
                     if m and (m.group(1).startswith(("wxid_", "gh_")) or "@" in m.group(1)
                               or re.match(r"^[A-Za-z][A-Za-z0-9_-]{4,}$", m.group(1))):
-                        sender = conv_name(contacts, m.group(1))
+                        pre = m.group(1)
                         txt = txt[m.end():]
+                    sender = resolve_sender(pre, rsid, n2i, contacts, me)
                     txt = readable_text(lt, txt)
                     txt = txt.strip().replace("\r", "")[:500]
                     out_rows.append([fmt_ts(ct), talker, sender, LOCAL_TYPES.get(lt, "其他"), txt])
@@ -898,7 +927,7 @@ def export_all(dec_dir: str, out_dir: str, start: int, end: int, account_id: str
         summary.update(extra)
 
     summary["counts"]["sessions_active"] = export_sessions(dec_dir, out_dir, contacts, start, end)
-    summary["counts"]["messages"] = export_messages(dec_dir, out_dir, contacts, start, end)
+    summary["counts"]["messages"] = export_messages(dec_dir, out_dir, contacts, start, end, account_id)
     summary["counts"]["moments"] = export_moments(dec_dir, out_dir, contacts, start, end)
     summary["counts"]["favorites"] = export_favorites(dec_dir, out_dir, contacts, start, end)
 

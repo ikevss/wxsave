@@ -1,19 +1,20 @@
 ---
 name: wxsave
-description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
+description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.10.0
+version: 2.11.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.10.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.11.0）
 
 ## 这是什么
 
-一条命令把当前登录的 wx 4.x 本地数据整理成可读文件：自动发现账号 → 获取本地库凭据 → 打开本地库（含 WAL 增量）→ 导出 10 类 CSV + **按会话 MD/JSON 归档** + **可交互看板** + **隐私扫描**。全程只读，不改动客户端与源库，所有产物只落本机。脚本文件名 `wx_reader.py` 是历史名，即 wxsave CLI，保持不变以兼容旧调用。
+一条命令把当前登录的 wx 4.x 本地数据整理成可读文件：自动发现账号 → 获取本地库凭据 → 打开本地库（含 WAL 增量）→ 导出 10 类 CSV + **按会话 MD/JSON 归档** + **可交互看板** + **隐私扫描**，还能起一个**本机可视化服务**（打开网址直接翻聊天、看统计与关系，新消息自动进页面）。全程只读，不改动客户端与源库，所有产物只落本机。脚本文件名 `wx_reader.py` 是历史名，即 wxsave CLI，保持不变以兼容旧调用。
 
 ## 何时使用
 
 - 用户要读取/整理联系人、导出近 N 天聊天记录、看朋友圈、查收藏/文件/图片/搜索/好友申请/头像更新、要看板或整体情况。
+- 用户想「打开一个网址直接看聊天记录/统计/关系」，或要边聊边看新消息进页面 → `serve`。
 - 用户要做隐私排查、按会话归档、语音导出 WAV、恢复 .dat 原图。
 - 换了登录账号或换了设备——自动发现当前账号，不写死 wxid。
 - 本文件为标准 `SKILL.md` 格式，支持该格式的 Agent 可读取调用（未逐一实测各平台）。
@@ -31,22 +32,26 @@ version: 2.10.0
 python scripts/wx_reader.py doctor                        # 环境/wx 版本/账号 自检
 python scripts/wx_reader.py detect                        # 账号 + db_storage 候选
 python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1–7 步）
+python scripts/wx_reader.py serve --out <输出目录> --open   # 起本机网页服务，打开网址直接看
 ```
 
 `all` 默认输出 `./wechat-contacts`，依次：① 发现账号（记录 wx 版本）② 获取凭据 ③ 打开本地库+WAL ④ 导出 CSV ⑤ 按会话归档 ⑥ 看板 ⑦ 隐私扫描 ⑧ 建搜索索引（单文件 SQLite + FTS5）。
 
-## 装好后先问用户两件事（只问一次，别自作主张开常驻）
+## 装好后先问用户几件事（只问一次，别自作主张开常驻）
 
 跑完 `doctor`/`all` 后，用选择题问（给默认，别开放式发问）：
 
-1. **要不要开「盯新消息」**——挂着一个小命令常驻，新消息到了一条条报给你？
+1. **要不要起「本地网页」看聊天**——`serve` 起一个只在本机可访问的网址，打开就能翻聊天记录、看统计和关系页，新消息会自动刷进页面？
+   - 推荐：用户说「想直接看/可视化/做成网页」时再起（`serve --out <dir> --open`）；只是拿数据就别起，避免多开一个常驻进程
+   - 注意：默认绑定 `127.0.0.1`，只有本机能打开；不要主动加 `--host 0.0.0.0`
+2. **要不要开「盯新消息」**——挂着一个小命令常驻，新消息到了一条条报给你？
    - 推荐：先不开；用户说「要盯着」「来了叫我」再开
-2. **哪些消息要报**（群聊一天几百上千条，默认不全报）：
+3. **哪些消息要报**（群聊一天几百上千条，默认不全报）：
    - 推荐（默认）：**私聊 + 群里 @ 我**
    - 只私聊（`--only direct`）
    - 只群里 @ 我（`--only mention`）
    - 全部（`--only all`，不推荐）
-3. **要不要弹窗提醒**：只打文字，还是弹窗 + 提示音（`--notify`，右下角置顶小窗）？用户说「要有提示/弹出来」就必须带 `--notify`，否则消息只写进 jsonl，用户看不到。
+4. **要不要弹窗提醒**：只打文字，还是弹窗 + 提示音（`--notify`，右下角置顶小窗）？用户说「要有提示/弹出来」就必须带 `--notify`，否则消息只写进 jsonl，用户看不到。
 
 把用户选的那条翻译成 `--only ...` 记住；用户没说时用默认 `direct,mention`。选了会写进 `<out>/watch_state.json`，下次不带 `--only` 沿用上次，不用再问。
 
@@ -61,6 +66,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 | `export` | 10 类 CSV + summary.json + report.html（`--days` / `--since` / `--until`，默认 30 天） |
 | `archive` | **按会话 MD+JSON 归档** + `_summary/_classification/_account_info.json` |
 | `dashboard` | **单文件可交互看板** `dashboard.html`（会话排行/时间线/搜索） |
+| `serve` | **本机可视化服务**：打开网址即可搜聊天、看统计与关系页（`--port` / `--open` / `--no-live` / `--live-interval`；默认 127.0.0.1:8765） |
 | `privacy-scan` | **隐私扫描** `privacy_report.html/json`（手机号/邮箱/证件/卡号 Luhn/密钥词） |
 | `import-archive` | 导入别处导出的归档（Mac 读 Windows 归档） |
 | `voice-wav` | 最近 N 条语音解码成 WAV（仅解码，不识字） |
@@ -98,6 +104,7 @@ python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1�
 - `index/messages.db`（messages/chats 表 + messages_fts 虚表 + meta；全量分析可直接用 SQL 查它，比逐个读 JSON 快）
 - `dashboard.html`、`privacy_report.html / .json`、`media_key.json`、`media_decrypted/`（导出的原图）
 - `watch` 产物：`<out>/watch_events.jsonl`（每行一条事件）、`<out>/watch_state.json`（每个会话的已读水位，重启不重复）、`<out>/watch_cache/`（明文缓存）
+- `serve` 产物：不生成新文件；实时追新水位在 `<out>/serve_live/`，新消息直接追加进 `index/messages.db`（不改 `archive/` 与 CSV）
 
 ## 搜索与索引（index / search）
 
@@ -135,6 +142,24 @@ python scripts/wx_reader.py watch --out <out> --duration 60 --format text       
 - 只在需要「持续盯着」时开；一次性查历史用 `export`/`archive`，不要拿 watch 当导出工具。
 - 识别边界（如实说）：@ 是按名字匹配的。别人用表情/符号拼出的名字、微信没写进内容的引用、改过群昵称但库里未落盘的情况可能漏报；`--only mention` 偶有漏时改用 `--only direct,mention` 或 `all` 复核。
 
+## 可视化服务（serve）
+
+```bash
+python scripts/wx_reader.py serve --out <out> --open              # 起服务并打开网址（默认 http://127.0.0.1:8765/）
+python scripts/wx_reader.py serve --out <out> --port 8800         # 换端口（被占用会自动顺延）
+python scripts/wx_reader.py serve --out <out> --no-live           # 只看已有数据，不追新消息
+python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面目录>   # 指定索引/界面
+```
+
+- 打开网址就能用：**总览**（消息趋势/类型/最近会话）、**数据分析**（全量统计：每日/时段/类型/高频词）、**关系**（选私聊或群，看事实小结、每日消息量、回复等待、7×24 热力、词云、接话网络、时间线）、**聊天记录**（按会话翻、关键词搜索、时间筛选、分页、导出 CSV）、**联系人 / 群聊 / 会话**。
+- 数据来源：`<out>/index/messages.db`（缺失/过期会自动先重建）+ `<out>/contacts.csv`；新消息不会改你的 CSV，只进索引库。
+- **实时追新**（默认开）：后台复用 `watch` 的只读轮询（`--live-interval` 秒，默认 1），新消息直接进索引库；页面每 2.5 秒问一次服务，有新消息自动刷新，右下角提示「有新消息，已刷新」。需要 `<workdir>/keys.json` 且微信在运行；缺凭据时服务照常起，只是不追新（页面上显示「已连接」而非「已连接 · 实时」）。
+- 依赖只有 Python 标准库；界面已随技能打包在 `scripts/vendor/chatlog-web/`（Vue 构建产物，4.9MB），**不需要 Node，不联网**。界面改自 chatlog-web（Apache-2.0，署名与源码补丁见该目录 `LICENSE.chatlog-web` / `PATCHES.md` / `src-patches/`）。
+- **只绑定 `127.0.0.1`**，只接受本机 Host 头，防止局域网/网页偷读；确实要给别的设备看才用 `--host 0.0.0.0`，并提醒用户这意味着同网段可访问。
+- 关系页口径（不评感情分、不做人格诊断，只陈述能核对的事实）：聊天段 = 相邻消息间隔超过 30 分钟切一段；回复等待 = 换人发言且间隔 ≤ 30 分钟，给中位/P90；词云用本地 2–4 字词频（无 jieba）；群接话网络 = 30 分钟内相邻发言人连边；时间线只列有证据的节点（开始、断档 ≥7 天、单周消息量异常、首次提到某词）。群成员数和群主暂未接入（显示为空）。
+- 媒体文件（图片/语音/视频/文件）暂未接入界面，点开显示「暂未接入」。
+- 只读：服务只开 HTTP GET/HEAD，不提供任何写接口，不发消息。
+
 ## HTML 产出设计要求（不锁模板）
 
 `report.html` / `dashboard.html` / `privacy_report.html` 的内置版式只是**基线兜底**。Agent 可基于导出的 CSV/JSON 重新设计产出页，按下表自由发挥；满足验收清单即为合格。
@@ -168,11 +193,11 @@ python scripts/wx_reader.py watch --out <out> --duration 60 --format text       
 
 ## 做不到的
 
-拿不到：支付/零钱/银行卡、好友真实姓名手机号、已删且无缓存的消息、视频原文件、单人完整历史朋友圈、语音转文字（仅解码 WAV）、自动写标签。完整表与实测数字见 `references/boundaries.md`。图片原图可导出（V2/V0 `.dat`；wxgf 仅落原样）。
+拿不到：支付/零钱/银行卡、好友真实姓名手机号、已删且无缓存的消息、视频原文件、单人完整历史朋友圈、语音转文字（仅解码 WAV）、自动写标签、可视化界面里的媒体文件（暂未接入）。完整表与实测数字见 `references/boundaries.md`。图片原图可导出（V2/V0 `.dat`；wxgf 仅落原样）。
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.10.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.11.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚默认带署名横幅（可移除，不强制）。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 许可 MIT：无需授权、无需付费，商用与对外托管皆可；分发时保留 `LICENSE` 的版权声明与许可全文即可。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。

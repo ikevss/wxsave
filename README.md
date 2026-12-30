@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.10.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.11.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）默认带署名横幅：技能名、版本、仓库、许可、数据仅本机（默认行为，不强制保留）。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -34,6 +34,7 @@
 |---|---|
 | 备份与回忆 | 每个会话一份文档，存在自己指定的文件夹，换设备也不丢 |
 | 找东西 | 看板里搜一句话就出来，不用在聊天窗口一屏屏往回滚 |
+| 打开网址直接看 | 本机起一个网页服务：翻聊天、搜关键词、看统计和关系页，新消息自动刷进页面（只在本机可访问） |
 | 隐私自查 | 一键找出聊天里的手机号、卡号、证件号，片段自动打码 |
 | 给 AI 助手当上下文 | 让助手读懂你的沟通记录，帮你总结、整理人脉、提醒该回复谁 |
 
@@ -46,6 +47,7 @@
 - 「把我和张三的聊天整理成一份文档」
 - 「扫扫我的聊天里存没存过银行卡号」
 - 「看看我最近的聊天看板」
+- 「把聊天记录做成一个本地网页，能搜、能看统计和关系」
 - 「有新消息就告诉我，只报私聊和群里 @ 我的」
 
 ## 快速开始
@@ -58,9 +60,10 @@ pip install pycryptodome zstandard
 
 python scripts/wx_reader.py doctor     # 自检：微信版本、支持度、账号
 python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
+python scripts/wx_reader.py serve --out ./wechat-contacts --open   # 打开网址直接看（可选）
 ```
 
-`all` 一条命令走完八步：找到账号 → 接入 → 读取（含最新消息）→ 导出 → 按人归档 → 看板 → 隐私扫描 → 建搜索索引。
+`all` 一条命令走完八步：找到账号 → 接入 → 读取（含最新消息）→ 导出 → 按人归档 → 看板 → 隐私扫描 → 建搜索索引。想看网页版就再跑 `serve`，浏览器会自动打开 `http://127.0.0.1:8765/`（只本机可访问；新消息默认自动进页面，`--no-live` 可关）。
 
 ## 真实界面
 
@@ -85,6 +88,7 @@ python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 | 语音 | 可转成能直接听的音频文件（**不做语音识别**） |
 | 图片原图 | 聊天里的加密图片转回 jpg/png 原图 |
 | 看板 | 双击就开的网页：会话排行、时间线、搜索 |
+| 可视化服务 | 网址直开：聊天记录搜索、数据统计、关系页（回复等待/词云/接话网络/时间线），新消息自动刷新；界面随包自带，不需 Node、不联网 |
 | 盯新消息 | 一条命令常驻，新消息来了逐条打出来，可弹窗+提示音提醒（只读轮询，不是推送） |
 | 隐私扫描 | 手机号/邮箱/证件/卡号等五类，报告自动打码 |
 
@@ -95,6 +99,7 @@ python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
 ```bash
 python scripts/wx_reader.py archive         # 按会话导出 MD+JSON + 索引
 python scripts/wx_reader.py dashboard       # 单文件看板
+python scripts/wx_reader.py serve --open    # 本机网页服务（127.0.0.1:8765；--no-live 关闭实时追新）
 python scripts/wx_reader.py index                          # 建单文件 SQLite+FTS5 索引（全量分析直接 SQL 查它）
 python scripts/wx_reader.py search --query "关键词"   # 走索引毫秒级检索（--chat/--sender/--since 可过滤）
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度
@@ -136,7 +141,7 @@ python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Wind
 - 全程**只读**，不修改微信原始数据
 - 接入凭据只存在你自己电脑上，不出本机
 - 归档、看板、隐私报告含真实聊天内容，**只留本机，不要外发或提交 git**
-- 本项目对你的数据零网络请求
+- 本项目对你的数据零网络请求；`serve` 只监听 `127.0.0.1`、只开只读 GET 接口，界面不加载任何外部资源
 
 ## 许可
 
@@ -151,4 +156,5 @@ python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Wind
 
 - [wcdb-key-tool](https://github.com/TANGandXUE/wcdb-key-tool) (MIT) — 密钥提取
 - [silk-v3-decoder](https://github.com/kn007/silk-v3-decoder) — 语音解码
+- [chatlog-web](https://github.com/sinyu1012/chatlog-web) (Apache-2.0) — 可视化界面（已改版并入，见 `scripts/vendor/chatlog-web/`）
 - 图片 `.dat` V2 方案参考公开研究（SIWX / pc_wechat_exp / py_wx_key），2026-12-18 本机实测验证

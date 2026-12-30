@@ -33,7 +33,7 @@ def _iso(ts: int) -> str:
     return datetime.datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int):
+def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int, me: str = ""):
     """读明文 message_*.db -> {username: [(ts, local_id, sender, type_zh, content), ...]}"""
     names = set(L._read_session_usernames(dec_dir)) | set(contacts.keys())
     h2u = {hashlib.md5(u.encode("utf-8")).hexdigest(): u for u in names}
@@ -48,22 +48,24 @@ def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg_%'")]
         except Exception:
             continue
+        n2i = L.read_name2id(con)
         for t in tabs:
             h = t[4:]
             u = h2u.get(h)
             if not u:
                 continue
             try:
-                q = f"SELECT create_time, local_id, local_type, message_content FROM {t} WHERE create_time>=? AND create_time<=?"
-                for ct, lid, lt, content in con.execute(q, (start, end)):
+                q = f"SELECT create_time, local_id, local_type, message_content, real_sender_id FROM {t} WHERE create_time>=? AND create_time<=?"
+                for ct, lid, lt, content, rsid in con.execute(q, (start, end)):
                     lt = L._base_type(lt)
                     txt = L._decode_content(content)
-                    sender = ""
+                    pre = ""
                     m = L._SENDER_PREFIX.match(txt)
                     if m and (m.group(1).startswith(("wxid_", "gh_")) or "@" in m.group(1)
                               or re.match(r"^[A-Za-z][A-Za-z0-9_-]{4,}$", m.group(1))):
-                        sender = L.conv_name(contacts, m.group(1))
+                        pre = m.group(1)
                         txt = txt[m.end():]
+                    sender = L.resolve_sender(pre, rsid, n2i, contacts, me)
                     txt = L.readable_text(lt, txt)
                     txt = txt.strip().replace("\r", "")
                     conv.setdefault(u, []).append((int(ct), lid, sender,
@@ -78,7 +80,7 @@ def collect_conversations(dec_dir: str, contacts: dict, start: int, end: int):
 
 def build_archive(dec_dir: str, out_dir: str, account_id: str, start: int, end: int):
     contacts = L.load_contacts(dec_dir)
-    conv = collect_conversations(dec_dir, contacts, start, end)
+    conv = collect_conversations(dec_dir, contacts, start, end, account_id)
     arch_root = os.path.join(out_dir, "archive", account_id or "default")
     # 先写临时目录，成功后原子换名；中途失败不丢旧归档
     base = arch_root + ".tmp"
