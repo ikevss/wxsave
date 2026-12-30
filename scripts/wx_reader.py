@@ -540,7 +540,9 @@ def cmd_serve(args):
         out, account=acct, db_path=args.db, archive_dir=args.archive, dist_dir=args.dist,
         host=args.host, port=args.port, open_browser=args.open,
         live=not args.no_live, db_storage=db_storage, keys_path=keys_path,
-        live_interval=args.live_interval,
+        live_interval=args.live_interval, workdir=w,
+        auto_extract=not getattr(args, "no_auto_extract", False),
+        auto_types=getattr(args, "auto_types", "voice,file,image"),
     )
 
 
@@ -810,6 +812,8 @@ def build_parser():
     p.add_argument("--open", action="store_true", help="启动后自动打开浏览器")
     p.add_argument("--no-live", action="store_true", help="关闭实时追新（默认开启：新消息自动进页面）")
     p.add_argument("--live-interval", type=float, default=1.0, help="追新轮询间隔秒数（默认 1.0）")
+    p.add_argument("--no-auto-extract", action="store_true", help="关闭实时自动提取（默认开启：新到的语音/文件/图片自动转写/读正文/OCR）")
+    p.add_argument("--auto-types", default="voice,file,image", help="实时自动提取哪些类型：voice,file,image（逗号分隔，默认全做）")
     p.add_argument("--db", default=None, help="索引文件路径（默认 <out>/index/messages.db）")
     p.add_argument("--archive", default=None, help="归档目录（默认 <out>/archive/<account>）")
     p.add_argument("--dist", default=None, help="界面目录（默认 scripts/vendor/chatlog-web）")

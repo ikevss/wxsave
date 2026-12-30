@@ -882,6 +882,17 @@ class Extractor:
         self._voice_cons[dbn] = con
         return con
 
+    def reset_voice_cache(self):
+        """媒体库更新后丢弃已打开的 VoiceInfo 连接/映射，下次查询重新打开。"""
+        for con in self._voice_cons.values():
+            try:
+                if con is not None:
+                    con.close()
+            except Exception:
+                pass
+        self._voice_cons = {}
+        self._voice_n2i = {}
+
     def close(self):
         for con in self._voice_cons.values():
             try:

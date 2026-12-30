@@ -22,9 +22,12 @@ from __future__ import annotations
 
 import csv
 import datetime
+import glob
+import hashlib
 import json
 import mimetypes
 import os
+import queue
 import re
 import sqlite3
 import sys
@@ -822,22 +825,29 @@ def _parse_time_param(s):
 class LiveTail(threading.Thread):
     """后台用 wxr_watch.Watcher 盯微信消息库，新消息直接追加进本服务的索引。"""
 
-    def __init__(self, store, db_storage, keys, live_dir, interval=1.0):
+    def __init__(self, store, db_storage, keys, live_dir, interval=1.0, on_events=None):
         super().__init__(daemon=True)
         self.store = store
         self.db_storage = db_storage
         self.keys = keys
         self.live_dir = live_dir
         self.interval = interval
+        self.on_events = on_events
 
     def run(self):
         try:
             import wxr_watch as W
             store = self.store
+            on_events = self.on_events
 
             class _LiveWatcher(W.Watcher):
                 def _emit(self_w, events):
                     store.append_live(events)
+                    if on_events:
+                        try:
+                            on_events(events)
+                        except Exception:
+                            pass
 
             self.store.live = True
             w = _LiveWatcher(self.db_storage, self.keys, self.live_dir, interval=self.interval,
@@ -846,6 +856,186 @@ class LiveTail(threading.Thread):
         except Exception as e:
             self.store.live = False
             self.store.live_error = str(e)
+
+
+class AutoExtractor(threading.Thread):
+    """新消息自动提取：语音转文字 / 文件正文 / 图片文字（只读，结果写 index/content.db）。
+
+    由 LiveTail 把新事件丢进队列，本线程串行处理（OCR/ASR 只加载一次，常驻复用）。
+    提取完成后把 store.rev +1，页面轮询 /api/v1/updates 会发现变化并自动刷新。
+    """
+
+    TYPE_KIND = {"语音": "voice", "图片": "image", "链接/文件": "file", "文件": "file"}
+    RETRY_DELAY = {"no_audio": 2.5, "file_missing": 3.0, "no_local_file": 4.0}
+
+    def __init__(self, store, out_dir, workdir, cache_dir, account_dir, account,
+                 db_storage, keys, kinds=("voice", "file", "image")):
+        super().__init__(daemon=True)
+        self.store = store
+        self.out_dir = os.path.abspath(out_dir)
+        self.workdir = os.path.abspath(workdir)
+        self.cache_dir = os.path.abspath(cache_dir)
+        self.account_dir = os.path.abspath(account_dir) if account_dir else ""
+        self.account = account or ""
+        self.db_storage = db_storage
+        self.keys = keys or {}
+        self.kinds = set(kinds or ())
+        self.q = queue.Queue()
+        self.ext = None
+        self.cstore = None
+        self._aux_stamps = {}
+        self.queued = 0
+        self.done = 0
+        self.ok = 0
+        self.last_error = ""
+
+    # ---- 入队
+    def submit(self, events):
+        for ev in events or []:
+            kind = self.TYPE_KIND.get((ev.get("type") or "").strip())
+            if not kind or kind not in self.kinds:
+                continue
+            lid, cid = ev.get("msg_id"), ev.get("chat_id")
+            if lid is None or not cid:
+                continue
+            try:
+                self.q.put({"kind": kind, "chat_id": cid, "local_id": int(lid),
+                            "ts": int(ev.get("ts") or 0), "sender": ev.get("sender") or "",
+                            "chat_name": ev.get("chat") or cid, "attempt": 0})
+                self.queued += 1
+            except Exception:
+                continue
+
+    # ---- 辅助明文库（媒体库 / hardlink 不在 watcher 默认解密范围里，按需解密到缓存）
+    def _ensure_aux(self, rel):
+        kinfo = self.keys.get(rel)
+        if not kinfo or not self.db_storage:
+            return False
+        src = os.path.join(self.db_storage, *rel.split("/"))
+        dst = os.path.join(self.cache_dir, *rel.split("/"))
+        if not os.path.exists(src):
+            return False
+        try:
+            st = (os.path.getmtime(src), os.path.getsize(src))
+        except OSError:
+            return False
+        if self._aux_stamps.get(rel) == st and os.path.exists(dst):
+            return False
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            L.decrypt_database(src, dst, bytes.fromhex(kinfo["enc_key"]))
+            try:
+                L.replay_wal(self.db_storage, self.cache_dir, {rel: kinfo})
+            except Exception:
+                pass
+            self._aux_stamps[rel] = st
+            return True
+        except Exception as e:
+            self.last_error = f"解密辅助库 {rel} 失败: {e}"
+            return False
+
+    def _fetch_raw(self, chat_id, local_id):
+        table = "Msg_" + hashlib.md5(chat_id.encode("utf-8")).hexdigest()
+        base = os.path.join(self.cache_dir, "message")
+        for p in sorted(glob.glob(os.path.join(base, "message_*.db"))):
+            b = os.path.basename(p)
+            if "fts" in b or "resource" in b:
+                continue
+            try:
+                con = L.ro_conn(p)
+            except Exception:
+                continue
+            try:
+                r = con.execute('SELECT message_content FROM "%s" WHERE local_id=?' % table,
+                                (int(local_id),)).fetchone()
+                if r and r[0] is not None:
+                    return L._decode_content(r[0])
+            except Exception:
+                pass
+            finally:
+                try:
+                    con.close()
+                except Exception:
+                    pass
+        return None
+
+    def _ensure_extractor(self):
+        if self.ext is None:
+            import wxr_extract as X
+            self.ext = X.Extractor(
+                self.out_dir, self.cache_dir, self.account_dir, self.account, self.workdir,
+                use_ocr=("image" in self.kinds), use_asr=("voice" in self.kinds),
+                use_files=("file" in self.kinds))
+            self.cstore = X.ContentStore(X.content_db_path(self.out_dir))
+        return self.ext
+
+    def _process(self, item):
+        import wxr_extract as X
+        ext = self._ensure_extractor()
+        cid, lid, kind = item["chat_id"], item["local_id"], item["kind"]
+        prev = self.cstore.get(cid, lid)
+        if prev is not None and prev not in X.RETRYABLE:
+            return False
+        raw = ""
+        if kind in ("file", "image"):
+            raw = self._fetch_raw(cid, lid)
+            if raw is None:
+                self.last_error = "缓存里没找到这条消息的原文"
+                return False
+            raw = X._clean_sender_prefix(raw)[1]
+            if kind == "file" and "<type>6</type>" not in raw:
+                return False          # 普通链接/引用/卡片不是文件，不提取
+        if kind == "voice":
+            c0 = self._ensure_aux("message/media_0.db")
+            c1 = self._ensure_aux("message/media_1.db")
+            if c0 or c1:
+                ext.reset_voice_cache()
+        elif kind == "image":
+            if self._ensure_aux("hardlink/hardlink.db"):
+                X._HARDLINK_CACHE.pop(self.cache_dir, None)
+        it = {"chat_id": cid, "local_id": lid, "chat_name": item.get("chat_name") or cid,
+              "sender": item.get("sender") or "", "ts": item.get("ts") or 0,
+              "kind": kind, "raw": raw}
+        res = ext.extract_one(it)
+        # 刚到的语音/文件/图片可能还在落盘：短等重试一次
+        delay = self.RETRY_DELAY.get(res.get("status"))
+        if delay and item.get("attempt", 0) < 1:
+            time.sleep(delay)
+            item["attempt"] = item.get("attempt", 0) + 1
+            res = ext.extract_one(it)
+        self.cstore.upsert(res)
+        self.done += 1
+        st = res.get("status")
+        if st == "ok":
+            self.ok += 1
+        self.store.rev += 1      # 让页面轮询发现更新并刷新
+        txt = (res.get("text") or "").replace("\n", " ")[:40]
+        label = {"voice": "语音", "file": "文件", "image": "图片"}.get(kind, kind)
+        try:
+            print(f"[auto] {label} {item.get('chat_name') or cid} → {st}{(' ' + txt) if txt else ''}",
+                  flush=True)
+        except Exception:
+            pass
+        return True
+
+    def run(self):
+        try:
+            import wxr_extract as X  # noqa: F401
+        except Exception as e:
+            self.last_error = f"wxr_extract 不可用: {e}"
+            return
+        while True:
+            item = self.q.get()
+            if item is None:
+                break
+            try:
+                self._process(item)
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}: {e}"
+                try:
+                    print(f"[auto] 提取失败：{self.last_error}", flush=True)
+                except Exception:
+                    pass
 
 
 # ---------------------------------------------------------------- HTTP
@@ -1059,7 +1249,8 @@ def _find_dist(dist_dir=None):
 
 def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=None,
               host=DEFAULT_HOST, port=DEFAULT_PORT, open_browser=False,
-              live=True, db_storage=None, keys_path=None, live_interval=1.0):
+              live=True, db_storage=None, keys_path=None, live_interval=1.0,
+              workdir=None, auto_extract=True, auto_types="voice,file,image"):
     out_dir = os.path.abspath(out_dir)
     dist = _find_dist(dist_dir)
     if not dist:
@@ -1076,6 +1267,7 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
             raise SystemExit("还没有可用的索引：%s\n请先跑一次 `wx_reader.py all --days 7`（或 index）。" % db)
     store = Store(out_dir, db, dist)
 
+    auto = None
     if live:
         keys = {}
         if keys_path and os.path.exists(keys_path):
@@ -1094,7 +1286,20 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
         if keys and db_storage:
             live_dir = os.path.join(out_dir, "serve_live")
             os.makedirs(live_dir, exist_ok=True)
-            LiveTail(store, db_storage, keys, live_dir, interval=live_interval).start()
+            on_events = None
+            if auto_extract:
+                kinds = tuple(t.strip().lower() for t in str(auto_types or "").split(",") if t.strip())
+                kinds = tuple(k for k in kinds if k in ("voice", "file", "image"))
+                if kinds:
+                    acct_dir = os.path.dirname(os.path.abspath(db_storage).rstrip("\\/"))
+                    auto = AutoExtractor(
+                        store, out_dir, workdir or L.default_workdir(),
+                        os.path.join(live_dir, "watch_cache"), acct_dir, account or "",
+                        db_storage, keys, kinds=kinds)
+                    auto.start()
+                    on_events = auto.submit
+            LiveTail(store, db_storage, keys, live_dir, interval=live_interval,
+                     on_events=on_events).start()
 
     try:
         sys.stdout.reconfigure(line_buffering=True)
@@ -1127,6 +1332,11 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
         print("  实时：未开启（" + (store.live_error or "等待启动") + "）")
     else:
         print("  实时：已关闭（--no-live）")
+    if auto is not None:
+        print("  自动提取：已开启（新到的 %s 自动提取 → content.db，页面自动刷新）" % "/".join(
+            {"voice": "语音", "file": "文件", "image": "图片"}.get(k, k) for k in ("voice", "file", "image") if k in auto.kinds))
+    elif live and store.live:
+        print("  自动提取：已关闭（--no-auto-extract）")
     print("  停止：Ctrl+C")
     print("=" * 56 + "\n")
     if open_browser:
@@ -1165,9 +1375,13 @@ if __name__ == "__main__":
     ap.add_argument("--open", action="store_true")
     ap.add_argument("--no-live", action="store_true")
     ap.add_argument("--live-interval", type=float, default=1.0)
+    ap.add_argument("--no-auto-extract", action="store_true", help="不自动提取新到的语音/文件/图片")
+    ap.add_argument("--auto-types", default="voice,file,image", help="自动提取哪些类型（默认 voice,file,image）")
+    ap.add_argument("--workdir", default=None)
     ap.add_argument("--keys-file", default=None)
     ap.add_argument("--db-storage", default=None)
     a = ap.parse_args()
     run_serve(a.out, account=a.account, db_path=a.db, archive_dir=a.archive, dist_dir=a.dist,
               host=a.host, port=a.port, open_browser=a.open, live=not a.no_live,
-              db_storage=a.db_storage, keys_path=a.keys_file, live_interval=a.live_interval)
+              db_storage=a.db_storage, keys_path=a.keys_file, live_interval=a.live_interval,
+              workdir=a.workdir, auto_extract=not a.no_auto_extract, auto_types=a.auto_types)
