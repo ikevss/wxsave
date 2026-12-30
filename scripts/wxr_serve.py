@@ -166,6 +166,7 @@ class Store:
         self.cache = {}
         self.cache_lock = threading.Lock()
         self.meta = IX.read_meta(db_path)
+        self.content_db = os.path.join(os.path.dirname(os.path.abspath(db_path)), "content.db")
         self.contacts = self._load_contacts()
         try:
             con = self.conn()
@@ -300,20 +301,50 @@ class Store:
         try:
             total = con.execute("SELECT count(*) FROM messages m" + where, params).fetchone()[0]
             rows = con.execute(
-                "SELECT m.id, m.chat_id, m.chat, m.sender, m.ts, m.time, m.type, m.text FROM messages m" + where +
+                "SELECT m.id, m.local_id, m.chat_id, m.chat, m.sender, m.ts, m.time, m.type, m.text FROM messages m" + where +
                 " ORDER BY m.ts DESC, m.id DESC LIMIT ? OFFSET ?", params + [int(limit), int(offset)]).fetchall()
         finally:
             con.close()
+        ex_map = self._extract_map(rows)
         out = []
         for r in rows:
             sender = r["sender"] or ""
-            out.append({
-                "id": r["id"], "seq": r["id"], "senderId": "", "senderName": sender or "未知发送者",
+            item = {
+                "id": r["id"], "seq": r["id"], "localId": r["local_id"],
+                "senderId": "", "senderName": sender or "未知发送者",
                 "sender": sender, "time": _iso(r["ts"]), "content": r["text"] or "",
                 "type": r["type"] or "文本", "talkerId": r["chat_id"], "talkerName": r["chat"] or r["chat_id"],
                 "isSelf": sender == "我",
-            })
+            }
+            ex = ex_map.get((r["chat_id"], r["local_id"]))
+            if ex:
+                item["extract"] = ex
+            out.append(item)
         return out, int(total)
+
+    def _extract_map(self, rows):
+        """按 (chat_id, local_id) 取 content.db 里的图片/语音/文件提取结果。"""
+        pairs = [(r["chat_id"], r["local_id"]) for r in rows if r["local_id"] is not None]
+        if not pairs or not os.path.isfile(self.content_db):
+            return {}
+        out = {}
+        try:
+            from urllib.parse import quote
+            cdb = sqlite3.connect("file:" + quote(self.content_db.replace("\\", "/"), safe="/") + "?mode=ro", uri=True)
+            for cid, lid in pairs:
+                er = cdb.execute("SELECT kind,status,text,meta FROM contents WHERE chat_id=? AND local_id=?",
+                                 (cid, int(lid))).fetchone()
+                if not er:
+                    continue
+                try:
+                    meta = json.loads(er[3] or "{}")
+                except Exception:
+                    meta = {}
+                out[(cid, int(lid))] = {"kind": er[0], "status": er[1], "text": er[2] or "", "meta": meta}
+            cdb.close()
+        except Exception:
+            return {}
+        return out
 
     # ---------- 统计
 
@@ -411,9 +442,14 @@ class Store:
                     typ = ev.get("type") or "文本"
                     chat_name = ev.get("chat") or cid
                     kind = "group" if ev.get("kind") == "group" else "direct"
+                    lid = ev.get("msg_id")
+                    try:
+                        lid = int(lid) if lid is not None else None
+                    except Exception:
+                        lid = None
                     cur = con.execute(
-                        "INSERT INTO messages(chat_id, chat, sender, ts, time, type, text) VALUES (?,?,?,?,?,?,?)",
-                        (cid, chat_name, sender, ts, tm, typ, txt))
+                        "INSERT INTO messages(chat_id, chat, sender, ts, time, type, text, local_id) VALUES (?,?,?,?,?,?,?,?)",
+                        (cid, chat_name, sender, ts, tm, typ, txt, lid))
                     rid = cur.lastrowid
                     con.execute("INSERT INTO messages_fts(rowid, text, sender, chat) VALUES (?,?,?,?)",
                                 (rid, txt, sender, chat_name))

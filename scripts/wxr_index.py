@@ -34,7 +34,8 @@ CREATE TABLE messages(
   ts INTEGER,
   time TEXT,
   type TEXT,
-  text TEXT
+  text TEXT,
+  local_id INTEGER
 );
 CREATE VIRTUAL TABLE messages_fts USING fts5(
   text, sender, chat,
@@ -106,12 +107,17 @@ def build_index(archive_dir, db_path, echo=print):
             rows = []
             for m in doc.get("messages", []):
                 ts = _ts_of(m.get("timestamp") or m.get("time"))
+                lid = m.get("id")
+                try:
+                    lid = int(lid) if lid is not None else None
+                except Exception:
+                    lid = None
                 rows.append((cid, name, str(m.get("sender") or ""), ts or 0,
                              str(m.get("timestamp") or "")[:19].replace("T", " "),
-                             str(m.get("type") or ""), str(m.get("content") or "")))
+                             str(m.get("type") or ""), str(m.get("content") or ""), lid))
             if rows:
                 con.executemany(
-                    "INSERT INTO messages(chat_id, chat, sender, ts, time, type, text) VALUES (?,?,?,?,?,?,?)", rows)
+                    "INSERT INTO messages(chat_id, chat, sender, ts, time, type, text, local_id) VALUES (?,?,?,?,?,?,?,?)", rows)
                 n_msg += len(rows)
                 ts_list = [r[3] for r in rows if r[3]]
                 con.execute(
@@ -120,10 +126,11 @@ def build_index(archive_dir, db_path, echo=print):
         # 一次性灌全文索引（比逐行快很多）
         con.execute("INSERT INTO messages_fts(rowid, text, sender, chat) SELECT id, text, sender, chat FROM messages")
         con.execute("CREATE INDEX idx_msg_chat_ts ON messages(chat_id, ts)")
+        con.execute("CREATE INDEX idx_msg_chat_lid ON messages(chat_id, local_id)")
         con.execute("CREATE INDEX idx_msg_ts ON messages(ts)")
         con.execute("CREATE INDEX idx_msg_sender ON messages(sender)")
         meta = {
-            "version": "1",
+            "version": "2",
             "built_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "archive_generated_at": str(summ.get("generated_at") or ""),
             "archive_dir": os.path.abspath(archive_dir),
@@ -165,6 +172,8 @@ def index_status(db_path, summ_generated_at=None):
     meta = read_meta(db_path)
     if not meta:
         return "missing"
+    if str(meta.get("version") or "") != "2":
+        return "stale"   # v1 索引没有 local_id，需要重建才能和 content.db 对齐
     if summ_generated_at and str(meta.get("archive_generated_at") or "") != str(summ_generated_at):
         return "stale"
     return "ok"

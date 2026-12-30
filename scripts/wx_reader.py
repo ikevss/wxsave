@@ -7,6 +7,8 @@
   python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
   python scripts/wx_reader.py archive --days 30
   python scripts/wx_reader.py dashboard
+  python scripts/wx_reader.py extract --days 7            # 图片文字 / 语音转文字 / 文件正文
+  python scripts/wx_reader.py content --kind voice        # 查已提取的内容
   python scripts/wx_reader.py serve --out ./wechat-contacts --open
   python scripts/wx_reader.py privacy-scan
   python scripts/wx_reader.py import-archive --src <dir>
@@ -135,6 +137,20 @@ def cmd_doctor(args):
     vd = L.vendor_dir()
     for f in ("wcdb_key_tool_windows.py", "silk_v3_decoder.exe"):
         print(f"vendor/{f}:", "OK" if os.path.exists(os.path.join(vd, f)) else "缺失")
+    # 内容提取（图片 OCR / 语音转文字）是可选能力，缺了不影响读取与导出
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+        print("OCR（图片文字）: OK (rapidocr-onnxruntime)")
+    except Exception:
+        print("OCR（图片文字）: 未安装（可选）-> pip install rapidocr-onnxruntime")
+    try:
+        import sherpa_onnx  # noqa: F401
+        import wxr_extract as _X
+        _m = _X._find_asr_model()
+        print("ASR（语音转文字）: OK (SenseVoice int8)" if _m
+              else "ASR（语音转文字）: 缺模型（可选）-> 下载 SenseVoice int8 到 ~/.wxsave/models/sense-voice-int8/")
+    except Exception:
+        print("ASR（语音转文字）: 未安装 sherpa-onnx（可选）-> pip install sherpa-onnx")
     info = _wechat_info()
     print("\n微信:")
     P.print_wechat(info)
@@ -220,6 +236,49 @@ def cmd_voice_wav(args):
     for r in res[:10]:
         print("  ", r[1], os.path.basename(r[0]), f"{r[4]:,}B")
     print("说明：仅解码为音频，不做语音识别。")
+
+
+def cmd_extract(args):
+    """图片 OCR / 语音转文字 / 文件正文提取 → <out>/index/content.db。"""
+    import wxr_extract as X
+    w = _workdir(args)
+    out = _out(args)
+    acct = _acct(args, w)
+    dec_dir = os.path.abspath(os.path.expanduser(args.decrypted)) if args.decrypted else os.path.join(w, "decrypted")
+    if not os.path.isdir(dec_dir):
+        raise SystemExit("数据目录不存在: " + dec_dir + "（先跑 all 或 decrypt）")
+    start, end = parse_range(args.days, args.since, args.until)
+    types = tuple(t.strip().lower() for t in (args.types or "image,voice,file").split(",") if t.strip())
+    adir = _account_dir(args, w)
+    _print_header("提取内容：图片 OCR / 语音转文字 / 文件正文")
+    print("数据目录:", dec_dir)
+    print("输出目录:", out, "| 账号:", acct)
+    print("时间范围:", L.fmt_ts(start), "至", L.fmt_ts(end), "| 类型:", ",".join(types))
+    if args.chat:
+        print("限定会话:", args.chat)
+    X.run_extract(
+        out, w, dec_dir=dec_dir, account_dir=adir, account=acct, me=acct,
+        start=start, end=end, types=types, chat=args.chat, limit=args.limit,
+        force=args.force, use_ocr=not args.no_ocr, use_asr=not args.no_asr,
+        use_files=not args.no_files, model_dir=args.model_dir, keep_audio=args.keep_audio,
+        asr_language=args.asr_lang, threads=args.threads, verbose=args.verbose,
+    )
+
+
+def cmd_content(args):
+    """查已提取的图片/语音/文件内容。"""
+    import wxr_extract as X
+    out = _out(args)
+    db_path = os.path.abspath(os.path.expanduser(args.db)) if args.db else X.content_db_path(out)
+    if not os.path.isfile(db_path):
+        raise SystemExit("还没有提取结果: %s（先跑 extract）" % db_path)
+    rows, total = X.query_contents(
+        db_path, chat=args.chat, kind=args.kind, status=args.status,
+        query=args.query, days=args.days, limit=args.limit, offset=args.offset)
+    if args.json:
+        print(json.dumps({"total": total, "items": rows}, ensure_ascii=False, indent=1))
+        return
+    X.print_contents(rows, total)
 
 
 def cmd_archive(args):
@@ -660,11 +719,44 @@ def build_parser():
     p.add_argument("--src", required=True, help="要导入的归档账号目录")
     p.set_defaults(fn=cmd_import_archive)
 
-    p = sub.add_parser("voice-wav", help="把最近若干条语音解成 WAV（不识字）")
+    p = sub.add_parser("voice-wav", help="把最近若干条语音解成 WAV（仅解码，不识字；转文字用 extract）")
     _common(p, wd)
     p.add_argument("--decrypted", default=None)
     p.add_argument("--limit", type=int, default=5)
     p.set_defaults(fn=cmd_voice_wav)
+
+    p = sub.add_parser("extract", help="提取内容：图片文字(OCR) / 语音转文字 / 文件正文 → index/content.db")
+    _common(p, wd)
+    p.add_argument("--decrypted", default=None)
+    p.add_argument("--days", type=int, default=7, help="时间范围：最近 N 天（默认 7）")
+    p.add_argument("--since", default=None, help="起始时间 YYYY-MM-DD")
+    p.add_argument("--until", default=None, help="截止时间 YYYY-MM-DD")
+    p.add_argument("--types", default="image,voice,file", help="提取哪些：image,voice,file（逗号分隔，默认全做）")
+    p.add_argument("--chat", default=None, help="只处理某个会话（会话名或账号 ID 片段）")
+    p.add_argument("--limit", type=int, default=0, help="最多处理多少条（默认 0 = 不限；已出结果的自动跳过）")
+    p.add_argument("--force", action="store_true", help="忽略已有结果，强制重做")
+    p.add_argument("--no-ocr", action="store_true", help="跳过图片 OCR")
+    p.add_argument("--no-asr", action="store_true", help="跳过语音转文字")
+    p.add_argument("--no-files", action="store_true", help="跳过文件正文提取")
+    p.add_argument("--keep-audio", action="store_true", help="语音解码出的 WAV 保留在 content/voices/")
+    p.add_argument("--model-dir", default=None, help="ASR 模型目录（默认自动找 ~/.wxsave/models/sense-voice-int8）")
+    p.add_argument("--asr-lang", default="zh", help="语音识别语种（默认 zh；auto 自动）")
+    p.add_argument("--threads", type=int, default=2, help="ASR 线程数（默认 2）")
+    p.add_argument("--verbose", action="store_true")
+    p.set_defaults(fn=cmd_extract)
+
+    p = sub.add_parser("content", help="查看已提取的图片/语音/文件内容（表 index/content.db）")
+    _common(p, wd)
+    p.add_argument("--db", default=None, help="content.db 路径（默认 <out>/index/content.db）")
+    p.add_argument("--chat", default=None, help="限定会话（名称或 ID 片段）")
+    p.add_argument("--kind", choices=["image", "voice", "file"], default=None)
+    p.add_argument("--status", default=None, help="按状态筛：ok / no_text / file_missing ...")
+    p.add_argument("--query", default=None, help="在已提取的文字里搜关键词")
+    p.add_argument("--days", type=int, default=None, help="只看最近 N 天")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--json", action="store_true", help="输出 JSON（给脚本/Agent 用）")
+    p.set_defaults(fn=cmd_content)
 
     p = sub.add_parser("media-key", help="MMKV 离线派生图片凭据（.dat V2）")
     _common(p, wd)

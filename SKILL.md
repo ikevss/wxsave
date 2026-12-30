@@ -1,20 +1,21 @@
 ---
 name: wxsave
-description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
+description: 只读读取当前登录微信（4.x）的本地数据——联系人、聊天记录、朋友圈、收藏、文件、图片、语音、搜索、好友申请、头像——并导出 CSV、按会话 MD/JSON 归档、可交互看板、本机可视化网站服务（聊天记录/统计分析/关系页，可实时刷新、打开网址直接用）、隐私扫描报告与图片原图导出，还能用 watch 持续盯住新消息、用 extract 提取图片文字/语音转文字/文件正文。当用户提到「读微信」「整理微信联系人」「导出聊天记录」「看朋友圈」「查微信收藏/文件」「分析某人朋友圈」「近 N 天微信数据」「聊天看板」「聊天可视化」「打开网页看聊天」「关系分析」「隐私扫描」「图片原图」「语音转 WAV」「监听新消息/实时收消息」「搜聊天记录/建索引」「看图里的字/语音转文字/文件内容/图片识别」「版本检查/升级」时使用；换账号、换设备（Windows/macOS）均可用。
 agent_created: true
-version: 2.11.0
+version: 2.12.0
 ---
 
-# wxsave — 读取 wx 本地沟通上下文（v2.11.0）
+# wxsave — 读取 wx 本地沟通上下文（v2.12.0）
 
 ## 这是什么
 
-一条命令把当前登录的 wx 4.x 本地数据整理成可读文件：自动发现账号 → 获取本地库凭据 → 打开本地库（含 WAL 增量）→ 导出 10 类 CSV + **按会话 MD/JSON 归档** + **可交互看板** + **隐私扫描**，还能起一个**本机可视化服务**（打开网址直接翻聊天、看统计与关系，新消息自动进页面）。全程只读，不改动客户端与源库，所有产物只落本机。脚本文件名 `wx_reader.py` 是历史名，即 wxsave CLI，保持不变以兼容旧调用。
+一条命令把当前登录的 wx 4.x 本地数据整理成可读文件：自动发现账号 → 获取本地库凭据 → 打开本地库（含 WAL 增量）→ 导出 10 类 CSV + **按会话 MD/JSON 归档** + **可交互看板** + **隐私扫描** + **内容提取（图片 OCR / 语音转文字 / 文件正文）**，还能起一个**本机可视化服务**（打开网址直接翻聊天、看统计与关系，新消息自动进页面）。全程只读，不改动客户端与源库，所有产物只落本机。脚本文件名 `wx_reader.py` 是历史名，即 wxsave CLI，保持不变以兼容旧调用。
 
 ## 何时使用
 
 - 用户要读取/整理联系人、导出近 N 天聊天记录、看朋友圈、查收藏/文件/图片/搜索/好友申请/头像更新、要看板或整体情况。
 - 用户想「打开一个网址直接看聊天记录/统计/关系」，或要边聊边看新消息进页面 → `serve`。
+- 用户要知道「这张图里写的什么」「这条语音说了什么」「这个文件是什么内容」→ `extract` / `content`。
 - 用户要做隐私排查、按会话归档、语音导出 WAV、恢复 .dat 原图。
 - 换了登录账号或换了设备——自动发现当前账号，不写死 wxid。
 - 本文件为标准 `SKILL.md` 格式，支持该格式的 Agent 可读取调用（未逐一实测各平台）。
@@ -23,6 +24,7 @@ version: 2.11.0
 
 1. wx 4.x 已登录且保持运行（凭据从运行中的客户端读取，退了拿不到）。
 2. Python 3.10+，依赖：`python -m pip install pycryptodome zstandard`。
+   - 可选（内容提取才要）：图片 OCR `pip install rapidocr-onnxruntime`；语音转文字 `pip install sherpa-onnx av` + SenseVoice int8 模型（≈240MB，见下文「看图和听语音」）；文件正文 `pip install pypdf python-docx openpyxl python-pptx xlrd`（缺哪个格式就跳过哪个，标 `error`/`unsupported`）。
 3. 本机有多个 Python 时，用**装了上述依赖**的同一个解释器执行所有命令（不要混用解释器）。
 4. 命令里的 `scripts/wx_reader.py` 相对本技能目录（项目 `.workbuddy/skills/wxsave/` 或用户级 `~/.workbuddy/skills/wxsave/`）。
 
@@ -32,6 +34,7 @@ version: 2.11.0
 python scripts/wx_reader.py doctor                        # 环境/wx 版本/账号 自检
 python scripts/wx_reader.py detect                        # 账号 + db_storage 候选
 python scripts/wx_reader.py all --days 30 --out <输出目录>  # 一条龙（1–7 步）
+python scripts/wx_reader.py extract --days 7 --out <输出目录>   # 可选：读懂图里的字 / 语音 / 文件正文
 python scripts/wx_reader.py serve --out <输出目录> --open   # 起本机网页服务，打开网址直接看
 ```
 
@@ -66,6 +69,8 @@ python scripts/wx_reader.py serve --out <输出目录> --open   # 起本机网�
 | `export` | 10 类 CSV + summary.json + report.html（`--days` / `--since` / `--until`，默认 30 天） |
 | `archive` | **按会话 MD+JSON 归档** + `_summary/_classification/_account_info.json` |
 | `dashboard` | **单文件可交互看板** `dashboard.html`（会话排行/时间线/搜索） |
+| `extract` | **读懂多媒体**：图片 OCR 提文字 / 语音转文字（本地 SenseVoice）/ 文件正文（txt、md、pdf、docx、xlsx、pptx、zip 清单等）→ `index/content.db`；`--days` / `--types` / `--chat` / `--limit` / `--force` |
+| `content` | 查已提取的内容：`--chat` / `--kind image,voice,file` / `--query` / `--days` / `--json` |
 | `serve` | **本机可视化服务**：打开网址即可搜聊天、看统计与关系页（`--port` / `--open` / `--no-live` / `--live-interval`；默认 127.0.0.1:8765） |
 | `privacy-scan` | **隐私扫描** `privacy_report.html/json`（手机号/邮箱/证件/卡号 Luhn/密钥词） |
 | `import-archive` | 导入别处导出的归档（Mac 读 Windows 归档） |
@@ -105,6 +110,7 @@ python scripts/wx_reader.py serve --out <输出目录> --open   # 起本机网�
 - `dashboard.html`、`privacy_report.html / .json`、`media_key.json`、`media_decrypted/`（导出的原图）
 - `watch` 产物：`<out>/watch_events.jsonl`（每行一条事件）、`<out>/watch_state.json`（每个会话的已读水位，重启不重复）、`<out>/watch_cache/`（明文缓存）
 - `serve` 产物：不生成新文件；实时追新水位在 `<out>/serve_live/`，新消息直接追加进 `index/messages.db`（不改 `archive/` 与 CSV）
+- `extract` 产物：`index/content.db`（每条图片/语音/文件的提取文字、状态、元信息，按 `chat_id + local_id` 对应消息）、`content/images/`（解密出的图片）、`content/voices/`（仅在 `--keep-audio` 时保留 WAV）
 
 ## 搜索与索引（index / search）
 
@@ -141,6 +147,48 @@ python scripts/wx_reader.py watch --out <out> --duration 60 --format text       
 - 退出不丢水位；重启同一 `--out` 不会把看过的消息再报一遍。
 - 只在需要「持续盯着」时开；一次性查历史用 `export`/`archive`，不要拿 watch 当导出工具。
 - 识别边界（如实说）：@ 是按名字匹配的。别人用表情/符号拼出的名字、微信没写进内容的引用、改过群昵称但库里未落盘的情况可能漏报；`--only mention` 偶有漏时改用 `--only direct,mention` 或 `all` 复核。
+
+## 看图和听语音（extract / content）
+
+```bash
+# 近 7 天的全部（图片 OCR + 语音转文字 + 文件正文），可重复跑：已有结果的跳过，失败/没缓存的自动重试
+python scripts/wx_reader.py extract --out <out> --days 7
+python scripts/wx_reader.py extract --out <out> --types voice,file --days 30      # 只做语音和文件（很快）
+python scripts/wx_reader.py extract --out <out> --types image --days 3 --limit 20 # 先做 20 张图试试
+python scripts/wx_reader.py extract --out <out> --chat "某群" --force             # 只重做某个会话
+# 查结果（给 Agent 用 --json）
+python scripts/wx_reader.py content --out <out> --days 7 --kind voice --limit 20
+python scripts/wx_reader.py content --out <out> --query "报价" --json
+```
+
+**一次性安装可选依赖（不装也能用其他功能；缺了对应状态会标注，装上后重跑会自动补）**
+
+```bash
+pip install rapidocr-onnxruntime                 # 图片 OCR（内置中英模型，无需额外下载）
+pip install sherpa-onnx av                       # 语音转文字运行时（av 仅用于旧版 OPUS 语音）
+mkdir -p ~/.wxsave/models/sense-voice-int8       # SenseVoice int8 ≈240MB（中文优先、离线、本机跑）
+curl -L -o ~/.wxsave/models/sense-voice-int8/model.int8.onnx \
+  https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/model.int8.onnx
+curl -L -o ~/.wxsave/models/sense-voice-int8/tokens.txt \
+  https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/tokens.txt
+pip install pypdf python-docx openpyxl python-pptx xlrd   # 文件正文（缺哪个少解析哪种格式）
+```
+
+- **做了什么**
+  - 图片（type 3）：用 `hardlink.db` 的 md5 定位本地 `.dat` → `wxr_media` 解密（V2/V0）→ 本地 RapidOCR 提文字；原图没缓存时退回缩略图 `_t.dat`；与本机已有原图按「缩略图宽高比例 + 时间」配对，避免同秒多图配错。
+  - 语音（type 34）：从 `media_*.db` 的 `VoiceInfo` 取语音（SILK_V3 用 vendor 解码器；新版 `#!OPUS_RAW_V1` 用 PyAV 解）→ 转 16k → 本地 SenseVoice 转文字（中文、可中英混）。
+  - 文件（type 49 且 appmsg type=6）：按文件名去 `msg/file/YYYY-MM/` 找本机文件 → 提正文：txt/md/csv/json/html/代码等文本；pdf（pypdf，前 30 页）；docx；xlsx/xls；pptx；zip（只列文件清单）。
+- **写到哪**：`<out>/index/content.db`（`contents` 表：chat_id、local_id、chat_name、sender、ts、kind、status、text、meta、parser）。解密图片在 `<out>/content/images/`。**不改** archive/CSV/微信库。`serve` 的 `/api/v1/chatlog` 每条消息会多一个 `extract` 字段（kind/status/text/meta），没有提取结果就没有该字段。
+- **状态码**（`content --status` 可筛；`extract` 会自动重试的部分：`no_local_file` `thumb_only` `no_ocr` `no_asr` 等）
+  - `ok`：拿到文字；`no_text` / `no_speech`：确实没文字/静音；`pdf_no_text`：扫描版 PDF 无文字层
+  - `thumb_only`：本机只有缩略图（你没点开过原图），文字不可靠已丢弃（原图缓存后重跑会转 `ok`）
+  - `no_local_file`：本机没缓存这张图；`file_missing`：本机 `msg/file` 里没这个文件（没下载/被清理）
+  - `opus_unsupported` / `no_opus_decoder` / `no_decoder` / `no_asr` / `no_ocr` / `no_media_key` / `decode_error` 等：环境或格式原因，见 `meta.reason`
+- **能力边界（如实说）**
+  - 图片只做「文字识别（OCR）」，不做画面/物体/表情内容理解；微信默认只自动缓存缩略图（约 180px 宽），多数未点开的图只能标 `thumb_only`，点开过（本机有原图 .dat）才会 `ok` 且质量好；`wxgf` 特殊格式解不了。
+  - 语音是离线模型转写，中文效果好但不保证逐字准确（人名、口音、专业词会错）；不处理音乐/环境音；全程不上传。
+  - 文件只提文本，不解析图片里的字（扫描 PDF 标 `pdf_no_text`）；老式 `.doc`/`.ppt` 不支持；超大文件/超长内容会截断（`meta.truncated`）。
+  - 不进 `messages.csv` / 归档 MD；要给 AI 用就查 `content` 或直接读 `content.db`。
 
 ## 可视化服务（serve）
 
@@ -193,11 +241,11 @@ python scripts/wx_reader.py serve --out <out> --db <messages.db> --dist <界面�
 
 ## 做不到的
 
-拿不到：支付/零钱/银行卡、好友真实姓名手机号、已删且无缓存的消息、视频原文件、单人完整历史朋友圈、语音转文字（仅解码 WAV）、自动写标签、可视化界面里的媒体文件（暂未接入）。完整表与实测数字见 `references/boundaries.md`。图片原图可导出（V2/V0 `.dat`；wxgf 仅落原样）。
+拿不到：支付/零钱/银行卡、好友真实姓名手机号、已删且无缓存的消息、视频原文件、单人完整历史朋友圈、自动写标签、可视化界面里的媒体文件（暂未接入）、图片画面理解（只做 OCR 提字）、扫描版 PDF/图片里的字（只对聊天图片 OCR）、视频内容理解、绝大多数没点开过的原图（本机只有缩略图，标 `thumb_only`）。完整表与实测数字见 `references/boundaries.md`。图片原图可导出（V2/V0 `.dat`；wxgf 仅落原样）。
 
 ## 身份与版权
 
-- **名称**：wxsave · **版本**：2.11.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
+- **名称**：wxsave · **版本**：2.12.0 · **许可**：MIT（可自由使用、修改、商用、再分发，保留版权声明即可）· **仓库**：https://github.com/ikevss/wxsave （环境变量 `WXSAVE_REPO` 可覆盖）。
 - CLI 输出自带版本标识；产出 HTML 页脚默认带署名横幅（可移除，不强制）。署名横幅样式只换皮肤不动内容；HTML 版式不锁定，按「HTML 产出设计要求」验收即可。
 - 许可 MIT：无需授权、无需付费，商用与对外托管皆可；分发时保留 `LICENSE` 的版权声明与许可全文即可。
 - 版本自检：开始前跑 `version`；用户问「是否最新/要不要升级」时跑 `version --check-update`（显式联网查 GitHub release，不传任何用户数据）。升级后重新 `doctor` 确认支持度。

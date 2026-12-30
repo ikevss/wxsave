@@ -14,7 +14,7 @@
 
 ## 品牌与版本
 
-- 当前版本 **v2.11.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
+- 当前版本 **v2.12.0** · 许可 **MIT** · 仓库 `https://github.com/ikevss/wxsave`
 - CLI 与所有产出的网页（报告 / 看板 / 隐私报告）默认带署名横幅：技能名、版本、仓库、许可、数据仅本机（默认行为，不强制保留）。
 - 检查版本：`python scripts/wx_reader.py version`；检查 GitHub 最新版：`version --check-update`（显式联网，只查 release，不传用户数据）。
 - 仓库地址可用环境变量 `WXSAVE_REPO` 覆盖；未配置时 `--check-update` 会提示无法检查。
@@ -60,6 +60,7 @@ pip install pycryptodome zstandard
 
 python scripts/wx_reader.py doctor     # 自检：微信版本、支持度、账号
 python scripts/wx_reader.py all --days 30 --out ./wechat-contacts
+python scripts/wx_reader.py extract --days 7 --out ./wechat-contacts   # 可选：读懂图片文字、语音、文件正文
 python scripts/wx_reader.py serve --out ./wechat-contacts --open   # 打开网址直接看（可选）
 ```
 
@@ -89,6 +90,7 @@ python scripts/wx_reader.py serve --out ./wechat-contacts --open   # 打开网�
 | 图片原图 | 聊天里的加密图片转回 jpg/png 原图 |
 | 看板 | 双击就开的网页：会话排行、时间线、搜索 |
 | 可视化服务 | 网址直开：聊天记录搜索、数据统计、关系页（回复等待/词云/接话网络/时间线），新消息自动刷新；界面随包自带，不需 Node、不联网 |
+| 看懂图和语音 | 图片提文字（本地 OCR）、语音转文字（本地 SenseVoice，不上传）、文件正文（pdf/docx/xlsx/pptx/txt 等）；结果给后续 AI 自动回复当上下文 |
 | 盯新消息 | 一条命令常驻，新消息来了逐条打出来，可弹窗+提示音提醒（只读轮询，不是推送） |
 | 隐私扫描 | 手机号/邮箱/证件/卡号等五类，报告自动打码 |
 
@@ -100,6 +102,8 @@ python scripts/wx_reader.py serve --out ./wechat-contacts --open   # 打开网�
 python scripts/wx_reader.py archive         # 按会话导出 MD+JSON + 索引
 python scripts/wx_reader.py dashboard       # 单文件看板
 python scripts/wx_reader.py serve --open    # 本机网页服务（127.0.0.1:8765；--no-live 关闭实时追新）
+python scripts/wx_reader.py extract --days 7 --out ./wechat-contacts   # 图片 OCR / 语音转文字 / 文件正文
+python scripts/wx_reader.py content --kind voice --limit 20             # 查看已提取的内容（--query 可搜）
 python scripts/wx_reader.py index                          # 建单文件 SQLite+FTS5 索引（全量分析直接 SQL 查它）
 python scripts/wx_reader.py search --query "关键词"   # 走索引毫秒级检索（--chat/--sender/--since 可过滤）
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度
@@ -131,7 +135,8 @@ python scripts/wx_reader.py import-archive --src <归档目录>   # Mac 读 Wind
 ## 明确做不到
 
 - 不能代你打微信标签（微信界面不开放自动操作，只给建议清单）
-- 不能语音转文字（只转成音频；需要时引导装一个本地识别模型）
+- 语音转文字要另装一个本地小模型（SenseVoice int8 ≈240MB，pip install sherpa-onnx av），装好后完全离线、不上传；不再只是转 WAV
+- 图片只提图中文字（OCR）；本机默认只缓存缩略图，没点开过的原图识别质量差（标 `thumb_only`）；不做画面理解
 - 不能拿支付账单/零钱/银行卡、真实姓名手机号、已删且无缓存消息
 - 不能拿单人完整历史朋友圈（手机里只缓存刷到过的部分）
 - 视频原文件未做；个别特殊格式动图只保留原样
