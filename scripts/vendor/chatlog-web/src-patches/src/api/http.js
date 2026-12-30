@@ -3,7 +3,9 @@ import { demoEnabled, demoQuery } from '@/lib/demo'
 const key='chatlog-ui-api-base'
 export function getApiBase(){
   let saved=null;try{saved=localStorage.getItem(key)}catch(_){/* Storage may be blocked. */}
-  const base=saved!==null?saved:(process.env.VUE_APP_API_BASE_URL || (process.env.NODE_ENV==='production'?'http://127.0.0.1:5030':''))
+  // wxsave 改动：默认同源（界面由 wxsave serve 托管），不再依赖构建期环境变量
+  const env=(process.env.VUE_APP_API_BASE_URL||'').trim()
+  const base=saved!==null?saved:((!env||env==='/'||env==='./')?'':env)
   return base.replace(/\/+$/,'')
 }
 export function setApiBase(value){
