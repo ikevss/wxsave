@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import datetime
+import glob
 import hashlib
 import json
 import os
@@ -112,6 +113,151 @@ def _log(workdir: str, entry: dict):
         pass
 
 
+def resolve_target_id(to: str, out_dir: str = "", workdir: str = ""):
+    """把目标解析成微信会话 id（filehelper / wxid / xxx@chatroom），用于回读校验。失败返回 None。"""
+    t = (to or "").strip()
+    if not t:
+        return None
+    if t.lower() in ("filehelper", "文件传输助手"):
+        return "filehelper"
+    if t.startswith("wxid_") or t.endswith("@chatroom") or "@" in t:
+        return t
+    for base in (out_dir, workdir):
+        if not base:
+            continue
+        p = os.path.join(base, "contacts.csv")
+        if not os.path.isfile(p):
+            continue
+        hits = []
+        try:
+            with open(p, encoding="utf-8-sig", newline="") as f:
+                for row in csv.DictReader(f):
+                    cid = (row.get("账号ID") or "").strip()
+                    if not cid:
+                        continue
+                    vals = {(row.get(k) or "").strip() for k in ("显示名", "备注", "昵称", "微信号")}
+                    if t in vals:
+                        cat = (row.get("类别") or "").strip()
+                        hits.append((cid, cat))
+        except Exception:
+            continue
+        if hits:
+            hits.sort(key=lambda x: (0 if x[1] in ("个人", "群聊", "企微联系人") else 1))
+            return hits[0][0]
+    return None
+
+
+def verify_sent(out_dir: str, workdir: str, to: str, kind: str, text: str = "",
+                file_name: str = "", timeout: float = 15.0):
+    """用 wxsave 自己的只读解密 + WAL 回放回读校验（比 wechatauto 自带回读可靠）。
+
+    只解密发送后最近改动的至多 3 个 message_*.db，命中目标会话表后按类型核对：
+    text 找正文子串；image 找同时间窗内的图片消息；file 找 appmsg 里文件名。
+    返回 (verified: bool, note: str)
+    """
+    import wxr_lib as L
+    cid = resolve_target_id(to, out_dir, workdir)
+    if not cid:
+        return False, "目标没能解析成会话 ID，跳过回读"
+    keys_p = os.path.join(workdir, "keys.json")
+    if not os.path.isfile(keys_p):
+        return False, "缺 keys.json，跳过回读"
+    try:
+        keys = L.load_keys_file(keys_p)
+    except Exception as e:
+        return False, "读取 keys 失败：%s" % e
+    ds = ""
+    try:
+        cur = json.load(open(os.path.join(workdir, "current_account.json"), encoding="utf-8"))
+        ds = cur.get("db_storage") or ""
+    except Exception:
+        pass
+    if not ds or not os.path.isdir(ds):
+        try:
+            c, _ = L.pick_db_storage()
+            ds = c["path"]
+        except Exception as e:
+            return False, "找不到微信数据目录：%s" % e
+    table = "Msg_" + hashlib.md5(cid.encode("utf-8")).hexdigest()
+    tmp = tempfile.mkdtemp(prefix="wxs_verify_")
+    t0 = time.time()
+    deadline = t0 + float(timeout)
+    loaded = {}
+    try:
+        while True:
+            cands = []
+            for p in glob.glob(os.path.join(ds, "message", "message_*.db")):
+                b = os.path.basename(p)
+                if "fts" in b or "resource" in b:
+                    continue
+                try:
+                    wal = p + "-wal"
+                    mt = max(os.path.getmtime(p), os.path.getmtime(wal) if os.path.exists(wal) else 0)
+                except OSError:
+                    continue
+                cands.append((mt, p))
+            cands.sort(reverse=True)
+            for _mt, p in cands[:3]:
+                b = os.path.basename(p)
+                rel = "message/" + b
+                kinfo = keys.get(rel)
+                if not kinfo:
+                    continue
+                dst = loaded.get(rel)
+                if not dst:
+                    dst = os.path.join(tmp, "message", b)
+                    try:
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        L.decrypt_database(p, dst, bytes.fromhex(kinfo["enc_key"]))
+                        loaded[rel] = dst
+                    except Exception:
+                        continue
+                try:
+                    L.replay_wal(ds, tmp, {rel: kinfo})
+                except Exception:
+                    pass
+                hit = 0
+                try:
+                    con = L.ro_conn(dst)
+                    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                   (table,)).fetchone():
+                        since = int(t0) - 10
+                        if kind == "text":
+                            for ct, mc in con.execute(
+                                    'SELECT create_time, message_content FROM "%s" WHERE create_time>=? '
+                                    'ORDER BY create_time DESC LIMIT 30' % table, (since,)):
+                                if text[:20] in L._decode_content(mc):
+                                    hit = ct
+                                    break
+                        elif kind == "image":
+                            r = con.execute(
+                                'SELECT max(create_time) FROM "%s" WHERE (local_type %% 4294967296)=3 '
+                                'AND create_time>=?' % table, (since,)).fetchone()
+                            if r and r[0]:
+                                hit = r[0]
+                        elif kind == "file":
+                            stem = os.path.splitext(file_name or "")[0]
+                            for ct, mc in con.execute(
+                                    'SELECT create_time, message_content FROM "%s" WHERE create_time>=? '
+                                    'ORDER BY create_time DESC LIMIT 40' % table, (since,)):
+                                sval = L._decode_content(mc)
+                                if "<appmsg" in sval and ((file_name and file_name in sval)
+                                                          or (stem and stem in sval)):
+                                    hit = ct
+                                    break
+                    con.close()
+                except Exception:
+                    pass
+                if hit:
+                    return True, "回读确认落库（%s）" % L.fmt_ts(hit)
+            if time.time() >= deadline:
+                break
+            time.sleep(1.0)
+        return False, "%.0f 秒内没在数据库里回读到这条消息" % timeout
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def send_message(out_dir: str, workdir: str, to: str, text: str = "",
                  yes: bool = False, verify: bool | None = None, dry_run: bool = False,
                  image: str | None = None, file: str | None = None) -> dict:
@@ -126,9 +272,8 @@ def send_message(out_dir: str, workdir: str, to: str, text: str = "",
     text = text if isinstance(text, str) else str(text or "")
     cfg = load_send_config(workdir)
     if verify is None:
-        # 默认不回读：wechatauto 自带的 DB 回读在本机微信 4.2 上会因 WAL 合并失败误判
-        # （实测消息已落库但报“数据库未确认”）；需要确认可用 wxr_watch / chatlog 核对
-        verify = bool(cfg.get("verify", False))
+        # 默认回读（用 wxr_send.verify_sent 自己的只读解密+WAL 校验；不走 wechatauto 自带回读）
+        verify = bool(cfg.get("verify", True))
     # 内容类型：三选一（text / image / file）
     kind, att_path = "text", ""
     chosen = [x for x in (text.strip(), image, file) if x]
@@ -177,12 +322,13 @@ def send_message(out_dir: str, workdir: str, to: str, text: str = "",
     ok_allow, why = _check_allow(cfg, to, resolved)
     if not ok_allow:
         return {**base, "ok": False, "status": "被白名单拦截", "message": why}
-    if dry_run or not yes:
+    auto_confirm = bool(cfg.get("auto_confirm", False))
+    if dry_run or not (yes or auto_confirm):
         what = "文本「%s」" % text[:30] if kind == "text" else ("%s「%s」%.1fKB" % ("图片" if kind == "image" else "文件", base.get("file_name"), (base.get("file_size") or 0) / 1024.0))
         return {**base, "ok": False, "status": "需确认", "dry_run": True,
-                "message": "预演：未发送。确认要把%s发给「%s」请加 --yes（或 yes=True / confirm:true）；"
-                           "会占前台约 1–3 秒，有微信风控风险，内容只在本机。" % (what, resolved),
-                "hint": "CLI 加 --yes；HTTP 传 confirm:true；Python 传 yes=True"}
+                "message": "预演：未发送。确认要把%s发给「%s」：加 --yes，或在 %s 设 auto_confirm=true；"
+                           "会占前台约 1–3 秒，有微信风控风险，内容只在本机。" % (what, resolved, send_config_path(workdir)),
+                "hint": "CLI 加 --yes 或配置 auto_confirm=true；HTTP 传 confirm:true；Python 传 yes=True"}
     app_dir = cfg.get("app_dir") or ""
     py = cfg.get("python") or ""
     if not app_dir or not os.path.isdir(app_dir):
@@ -207,7 +353,7 @@ def send_message(out_dir: str, workdir: str, to: str, text: str = "",
     try:
         with open(req_p, "w", encoding="utf-8") as f:
             json.dump({"app_dir": app_dir, "who": resolved, "kind": kind, "text": text,
-                       "path": att_path if kind != "text" else "", "verify": bool(verify)}, f, ensure_ascii=False)
+                       "path": att_path if kind != "text" else "", "verify": False}, f, ensure_ascii=False)
         try:
             cp = subprocess.run([py, BRIDGE, req_p, res_p], cwd=app_dir, capture_output=True,
                                 timeout=120)
@@ -239,10 +385,26 @@ def send_message(out_dir: str, workdir: str, to: str, text: str = "",
         status = "结果不确定"
         maybe_sent = True
         msg = msg + "（消息可能已经发出：不要自动重发，先核对聊天记录）"
+    verified = False
+    verify_note = ""
+    if out.get("ok") and verify:
+        try:
+            verified, verify_note = verify_sent(
+                out_dir, workdir, to, kind, text=text,
+                file_name=base.get("file_name", ""),
+                timeout=float(cfg.get("verify_timeout", 15.0)))
+        except Exception as e:
+            verified, verify_note = False, "回读出错：%s: %s" % (type(e).__name__, e)
+        if verified:
+            msg = msg + "；" + verify_note
+        else:
+            msg = msg + "；发送操作成功，但%s（不要自动重发，可稍后核对聊天记录）" % verify_note
+    elapsed_ms = int(round((time.time() - t0) * 1000))
     result = {
         **base,
         "ok": bool(out.get("ok")),
-        "verified": bool(out.get("ok") and verify),
+        "verified": bool(verified),
+        "verify_note": verify_note,
         "maybe_sent": maybe_sent,
         "status": status,
         "message": msg,
@@ -253,7 +415,8 @@ def send_message(out_dir: str, workdir: str, to: str, text: str = "",
     log_entry = {
         "time": result["time"], "kind": kind, "target_input": to, "target": result["target"],
         "status": result["status"], "ok": result["ok"], "message": result["message"][:200],
-        "verify": bool(verify), "elapsed_ms": elapsed_ms,
+        "verify": bool(verify), "verified": bool(verified), "verify_note": verify_note[:120],
+        "elapsed_ms": elapsed_ms,
     }
     if kind == "text":
         log_entry.update({"text_len": len(text), "text_sha256": base["text_sha256"], "text_preview": text[:80]})

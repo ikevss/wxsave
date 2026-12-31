@@ -1200,9 +1200,6 @@ class Handler(BaseHTTPRequestHandler):
                                "message": "需要 to，以及 text / image / file 三者之一"}, 400)
         confirm = body.get("confirm") is True
         dry = body.get("dry_run") is True
-        if not confirm and not dry:
-            return self._json({"ok": False, "status": "需确认",
-                               "message": "发送需要 confirm:true；只预演传 dry_run:true"}, 400)
         try:
             import wxr_send as SN
             res = SN.send_message(
@@ -1212,7 +1209,9 @@ class Handler(BaseHTTPRequestHandler):
                 dry_run=dry, image=image, file=file_)
         except Exception as e:
             return self._json({"ok": False, "status": "错误", "message": f"{type(e).__name__}: {e}"}, 500)
-        return self._json(res, 200)
+        # 若配置 auto_confirm=true，未传 confirm 也会真正发送；否则返回 400 提示需确认
+        code = 400 if (res.get("status") == "需确认" and not dry) else 200
+        return self._json(res, code)
 
     def _route(self):
         if not self._host_ok():
