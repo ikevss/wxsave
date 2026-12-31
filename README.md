@@ -110,6 +110,7 @@ python scripts/wx_reader.py send --to "文件传输助手" --text "测试" --jso
 python scripts/wx_reader.py send --to "文件传输助手" --image ./pic.png       # 发图片（也可 --file ./报告.pdf）
 python scripts/wx_reader.py send --to "文件传输助手" --text "测试" --dry-run  # 只看计划不发送
 python scripts/wx_reader.py send --to "文件传输助手" --text "测试" --no-verify # 跳过回读校验，约 4 秒直接发
+python scripts/wx_reader.py send --to "文件传输助手" --text "测试" --no-verify # 跳过回读校验，约 4 秒直接发
 python scripts/wx_reader.py index                          # 建单文件 SQLite+FTS5 索引（全量分析直接 SQL 查它）
 python scripts/wx_reader.py search --query "关键词"   # 走索引毫秒级检索（--chat/--sender/--since 可过滤）
 python scripts/wx_reader.py archive-status  # 多账号清单 + 新鲜度
