@@ -16,9 +16,10 @@
 7. `src/views/Analytics.vue`：服务端统计模式下导出走 `/api/v1/chatlog` 范围查询。
 8. `vue.config.js`：页面标题改为 `wxsave · 我的聊天档案`。
 9. `src/lib/unread.js`（新增）：未读计数（localStorage `wxsave-unread-v1`）、总未读与标签页标题 `(N)`、通知开关持久化（`wxsave-notify-v1`）。
-10. `src/lib/icons.js`：新增 `bell` 图标。
-11. `src/views/ChatLog.vue`：会话列表显示未读红点数字；打开会话/路由进入时清零；监听 `wxsave-updated` 实时刷新消息。
+10. `src/lib/theme.js`（新增）：主题切换（浅色 / 深色 / 暖纸 / 夜蓝，localStorage `wxsave-theme-v1`）；`layout/index.vue` 顶栏调色板按钮弹出主题菜单、侧栏按钮循环切换，并在样式里加 `[data-theme=paper]` / `[data-theme=indigo]` 变量。
+11. `src/lib/icons.js`：新增 `bell`、`palette` 图标。
+12. `src/views/ChatLog.vue`：会话列表显示未读红点数字；打开会话/路由进入时清零；监听 `wxsave-updated` 实时刷新消息。
 
 ## 怎么更新
 
-改上游源码 → 把上面 8 个文件按 `src-patches/` 覆盖 → `npm ci` → `npm run build` → 用新 `dist/` 覆盖本目录（保留 `LICENSE.chatlog-web`、`PATCHES.md`、`src-patches/`）。
+改上游源码 → 把 `src-patches/` 里的修改/新增文件按同名路径覆盖 → `npm ci` → `npm run build` → 用新 `dist/` 覆盖本目录（保留 `LICENSE.chatlog-web`、`PATCHES.md`、`src-patches/`）。
