@@ -9,12 +9,15 @@
 
 1. `src/views/Relations.vue`（新增）：关系页 —— 选私聊或群，看事实小结、每日消息量、回复等待、7×24 热力、词云、接话网络、时间线。
 2. `src/router/index.js`：加 `/relations` 路由。
-3. `src/layout/index.vue`：品牌改为 wxsave；移除「数据来源 / 连接设置 / 媒体库」入口；导航加入「关系」；每 2.5 秒轮询 `/api/v1/updates`，有新消息时刷新并广播 `wxsave-updated` 事件；页脚改为 wxsave 署名。
+3. `src/layout/index.vue`：品牌改为 wxsave；移除「数据来源 / 连接设置 / 媒体库」入口；导航加入「关系」；每 2.5 秒轮询 `/api/v1/updates?after=<eid>`，有新消息时刷新并广播 `wxsave-updated` 事件；新增浏览器通知开关（Notification API，仅网页开着时生效）与导航「聊天记录」未读总数角标；页脚改为 wxsave 署名。
 4. `src/api/http.js`：加 `getStats(days)` 调 `/api/v1/stats`；接口基地址默认同源（空字符串），不再回退到 `http://127.0.0.1:5030`。
 5. `src/lib/workspace.js`：`loadSample` 优先用服务端全量统计 `/api/v1/stats`（失败才退回原来的 10 会话采样）。
 6. `src/lib/useSample.js`、`src/views/ChatLog.vue`：监听 `wxsave-updated`，实时刷新统计与当前会话。
 7. `src/views/Analytics.vue`：服务端统计模式下导出走 `/api/v1/chatlog` 范围查询。
 8. `vue.config.js`：页面标题改为 `wxsave · 我的聊天档案`。
+9. `src/lib/unread.js`（新增）：未读计数（localStorage `wxsave-unread-v1`）、总未读与标签页标题 `(N)`、通知开关持久化（`wxsave-notify-v1`）。
+10. `src/lib/icons.js`：新增 `bell` 图标。
+11. `src/views/ChatLog.vue`：会话列表显示未读红点数字；打开会话/路由进入时清零；监听 `wxsave-updated` 实时刷新消息。
 
 ## 怎么更新
 

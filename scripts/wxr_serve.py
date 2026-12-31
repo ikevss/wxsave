@@ -207,6 +207,8 @@ class Store:
         self.latest_ts = 0
         self.live = False
         self.live_error = ""
+        self.feed = []                 # 最近的新消息事件（给网页通知/未读用）
+        self.feed_seq = int(time.time() * 1000)
         self.write_lock = threading.Lock()
         self.cache = {}
         self.cache_lock = threading.Lock()
@@ -574,6 +576,15 @@ class Store:
                         "last_ts = CASE WHEN chats.last_ts < excluded.last_ts THEN excluded.last_ts ELSE chats.last_ts END",
                         (cid, chat_name, kind, ts, ts))
                     added += 1
+                    self.feed_seq += 1
+                    self.feed.append({
+                        "eid": self.feed_seq, "time": _iso(ts), "ts": ts,
+                        "chat_id": cid, "chat_name": chat_name, "kind": kind,
+                        "sender": sender, "type": typ, "text": (txt or "")[:200],
+                        "is_self": sender == "我", "mention_me": bool(ev.get("mention_me")),
+                    })
+                    if len(self.feed) > 120:
+                        self.feed = self.feed[-120:]
                     if ts > self.latest_ts:
                         self.latest_ts = ts
                 con.commit()
@@ -588,6 +599,15 @@ class Store:
         if added:
             self.added += added
             self.rev += 1
+
+    def updates(self, after=0):
+        """给网页轮询：rev 变了就刷新；events 是 after 之后的新消息（给未读/浏览器通知用）。"""
+        evs = [e for e in list(self.feed) if int(e.get("eid") or 0) > int(after or 0)][-40:]
+        return {
+            "rev": self.rev, "added": self.added, "live": bool(self.live),
+            "live_error": self.live_error, "latest_ts": self.latest_ts,
+            "events": evs, "last_eid": int(self.feed_seq or 0),
+        }
 
     def summary(self):
         con = self.conn()
@@ -1300,8 +1320,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "找不到这个会话"}, 404)
             return self._json(res)
         if p == "/api/v1/updates":
-            return self._json({"rev": store.rev, "added": store.added, "live": bool(store.live),
-                               "live_error": store.live_error, "latest_ts": store.latest_ts})
+            try:
+                after = int(q1("after", "0") or 0)
+            except ValueError:
+                after = 0
+            return self._json(store.updates(after))
         if p == "/api/v1/summary":
             return self._json(store.summary())
         if p == "/api/v1/health":
