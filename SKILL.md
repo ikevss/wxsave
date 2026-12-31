@@ -229,6 +229,7 @@ python scripts/wx_reader.py send --out <out> --to "文件传输助手" --text "�
 #    POST /api/v1/send   {"to":"文件传输助手","text":"…"}
 #    POST /api/v1/send   {"to":"文件传输助手","image":"C:/path/pic.png","confirm":true}
 #    POST /api/v1/send   {"to":"文件传输助手","file":"C:/path/报告.pdf","confirm":true}
+#    POST /api/v1/send   {"to":"文件传输助手","text":"…","verify":false}   # 跳过回读校验，直接发
 ```
 
 - **目标**：`文件传输助手`、联系人显示名/备注、群名，或 `wxid_…` / `xxx@chatroom`（用 `contacts.csv` 解析成显示名再定位）；人和群走同一套界面自动化（按会话显示名定位）。
