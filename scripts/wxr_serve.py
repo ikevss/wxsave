@@ -1438,6 +1438,7 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
         pass
     srv = None
     actual_port = int(port)
+    skipped = []
     for i in range(0, 20):
         if not _port_busy(actual_port, "127.0.0.1"):
             try:
@@ -1445,9 +1446,14 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
                 break
             except OSError:
                 pass
+        skipped.append(actual_port)
         actual_port += 1
     if srv is None:
         raise SystemExit("端口 %s 起不来：%s~%s 都被占用" % (port, port, int(port) + 19))
+    if skipped:
+        print("[serve] 端口 %s 被占用，已改用 %s（下面『打开』那行才是实际地址）"
+              % ("、".join(str(x) for x in skipped[:4]) + ("…" if len(skipped) > 4 else ""), actual_port),
+              flush=True)
     srv.store = store
     srv.allow_remote = host not in ("127.0.0.1", "localhost", "::1")
     srv.enable_send = bool(enable_send)
