@@ -303,6 +303,7 @@ class Watcher:
         self.main_stamps = {}   # rel -> (mtime, size)  主库未变则复用缓存的明文库
         self.name_stamps = {}   # rel -> (mtime, size)
         self.dirty = set()      # WAL 回放没拿到帧、下次强制重试的库
+        self._err_seen = {}      # 解密错误节流：rel -> (message, ts)，避免每秒钟刷爆 stderr 管道
         self.watermark = {}     # username -> sort_seq
         self.contacts = {}
         self.h2u = {}
@@ -456,7 +457,15 @@ class Watcher:
                 L.decrypt_database(path, dst, enc)
                 self.main_stamps[rel] = mst
             except Exception as e:
-                print(f"[watch] 解密失败 {rel}: {e}", file=sys.stderr)
+                msg = f"[watch] 解密失败 {rel}: {e}"
+                now = time.time()
+                last = self._err_seen.get(rel)
+                if not last or last[0] != msg or now - last[1] > 30:
+                    try:
+                        print(msg, file=sys.stderr, flush=True)
+                    except Exception:
+                        pass
+                    self._err_seen[rel] = (msg, now)
                 self.dirty.add(rel)
                 return None
         try:

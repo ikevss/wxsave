@@ -1476,6 +1476,15 @@ def run_serve(out_dir, account=None, db_path=None, archive_dir=None, dist_dir=No
             {"voice": "语音", "file": "文件", "image": "图片"}.get(k, k) for k in ("voice", "file", "image") if k in auto.kinds))
     elif live and store.live:
         print("  自动提取：已关闭（--no-auto-extract）")
+    try:
+        from shutil import disk_usage
+        _free_gb = disk_usage(out_dir).free / (1024.0 ** 3)
+        if _free_gb < 1.0:
+            print("  警告：磁盘剩余 %.2f GB，空间不足会让实时追新/解密缓存失败，请先清理磁盘！" % _free_gb)
+        elif _free_gb < 3.0:
+            print("  提示：磁盘剩余 %.1f GB（偏紧）；实时追新需要解密缓存（约 1.5GB）" % _free_gb)
+    except Exception:
+        pass
     if getattr(srv, "enable_send", False):
         print("  发消息接口：POST /api/v1/send 已开放（需 confirm:true；界面自动化，有风险）")
     else:
